@@ -206,3 +206,20 @@ def test_client_without_key_raises_fast(monkeypatch):
     assert client.status() == "no_key"
     with pytest.raises(LLMError):
         client.call_json("hi", QuestionsOut)
+
+
+def test_error_log_clears_after_success(monkeypatch):
+    """設定金鑰前的錯誤，在 AI 成功一次之後不應再顯示。"""
+    tasks._errors.clear()
+    tasks.select_questions("購買設備", {"x": 1}, "略懂", {}, None, False)   # 失敗（測試中不連網）
+    assert tasks.recent_errors()
+    fake = QuestionsOut(questions=[{"id": i, "rephrased_text": "題目？"} for i in ("capex", "delta_revenue", "loan_amount")])
+    monkeypatch.setattr(tasks, "call_json", lambda *a, **k: fake)
+    tasks.select_questions("購買設備", {"x": 2}, "略懂", {}, None, False)   # 成功
+    assert tasks.recent_errors() == []
+
+
+def test_old_errors_expire(monkeypatch):
+    tasks._errors.clear()
+    tasks._errors.append((0.0, "很久以前的錯誤"))
+    assert tasks.recent_errors() == []
