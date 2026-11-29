@@ -90,7 +90,12 @@ def lead_card(lead: Dict[str, Any]) -> str:
         f"<div><b>需求金額</b>{e(fmt_money(lead.get('amount')))}</div></div>"
         f"<div class='grid'><div><b>聯絡人</b>{e(contact.get('name', ''))}</div><div><b>電話</b>{e(contact.get('phone', ''))}</div>"
         f"<div><b>方便時段</b>{e(contact.get('time_slot', ''))}</div></div>"
-        f"</div>"
+        f"<div class='grid'><div><b>進件方式</b>{e(lead.get('entry', '—'))}</div>"
+        f"<div><b>統一編號</b>{e(c.get('tax_id') or '—')}</div>"
+        + (f"<div><b>登記代表人</b>{e(c['representative'])}</div>" if c.get("representative") else "")
+        + (f"<div><b>登記地址</b>{e(c['address'])}</div>" if c.get("address") else "")
+        + "</div>"
+        "</div>"
     )
 
 
