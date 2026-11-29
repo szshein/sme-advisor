@@ -1,9 +1,9 @@
-"""財報上傳：解析 Excel／CSV 財報、計算比率，並轉成 Step 1 可帶入的欄位。
+"""財報上傳：任何格式都交給 AI 試讀，比率由程式計算，使用者確認後才帶入 Step 1。
 
 原則：
-- Excel／CSV 完全由程式解析，不經過 AI。
-- PDF 由 AI「讀取」數字（llm/tasks.py 的 extract_financials），但比率一律由這裡的程式計算，
-  而且使用者必須確認後才會帶入。
+- PDF、照片直接交給 AI 讀；Excel／CSV 先由程式轉成文字表格再交給 AI，讀出的數字會回頭比對原表格。
+- AI 只「讀」數字；單位換算、比率（毛利率、淨利率等）一律由這裡的程式計算。
+- AI 無法使用時，Excel／CSV 改由 parse_table 依科目名稱解析（備援）。
 - 金額單位一律換算成「元」；期間不足 12 個月時，損益科目會換算成全年。
 """
 from __future__ import annotations
@@ -27,20 +27,6 @@ FIELDS: Dict[str, Tuple[str, List[str], List[str], bool]] = {
     "long_debt": ("長期借款", ["長期借款", "長期借款合計"], ["長期借款"], False),
 }
 FIELD_LABELS = {k: v[0] for k, v in FIELDS.items()}
-
-TEMPLATE_CSV = (
-    "項目,金額\n"
-    "單位,元\n"
-    "期間（月）,12\n"
-    "營業收入,40000000\n"
-    "營業成本,30000000\n"
-    "營業費用,6500000\n"
-    "利息費用,90000\n"
-    "本期淨利,2800000\n"
-    "現金及約當現金,6000000\n"
-    "短期借款,0\n"
-    "長期借款,3000000\n"
-)
 
 _UNIT = {"千元": 1_000, "仟元": 1_000, "萬元": 10_000, "百萬元": 1_000_000, "元": 1}
 # 數字後面直接接的單位（例如「1,200萬」）
@@ -105,6 +91,35 @@ def _rows_from_file(name: str, data: bytes) -> List[List[Any]]:
     else:
         raise ValueError("無法辨識檔案的文字編碼，請另存成 UTF-8 的 CSV 或 Excel。")
     return [r for r in csv.reader(io.StringIO(text))]
+
+
+SPREADSHEET_EXT = (".xlsx", ".xlsm", ".csv", ".txt")
+MAX_TABLE_CHARS = 30_000
+
+
+def is_spreadsheet(name: str) -> bool:
+    return name.lower().endswith(SPREADSHEET_EXT)
+
+
+def table_text(name: str, data: bytes) -> str:
+    """把 Excel／CSV 轉成「欄｜欄｜欄」的文字表格，給 AI 讀，也用來比對 AI 讀出的數字。"""
+    lines = []
+    for row in _rows_from_file(name, data):
+        cells = [str(c).strip() for c in row if c is not None and str(c).strip() != ""]
+        if cells:
+            lines.append(" | ".join(cells))
+    text = "\n".join(lines)
+    if not text.strip():
+        raise ValueError("檔案裡沒有任何內容")
+    return text[:MAX_TABLE_CHARS]
+
+
+def number_in_text(value: float, text: str) -> bool:
+    """AI 讀出的數字是否真的出現在表格文字中（忽略千分位與括號）。"""
+    digits = re.sub(r"[,，\s]", "", text)
+    v = abs(value)
+    candidates = {f"{v:.0f}", f"{v:g}", f"{v:.1f}", f"{v:.2f}"}
+    return any(c and re.search(rf"(?<![\d.]){re.escape(c)}(?![\d])", digits) for c in candidates)
 
 
 def parse_table(name: str, data: bytes) -> Dict[str, Any]:
