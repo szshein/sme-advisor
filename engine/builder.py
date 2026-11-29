@@ -77,6 +77,8 @@ def analyze(category: str, company: CompanyProfile, industry: IndustryRef,
     sources = {k: v.source for k, v in assumptions.items.items()}
     extra = ["年營收（以區間中位數估計）"] if company.revenue_is_estimated else []
     result["credibility"] = credibility_score(sources, FIELD_LABELS, key_fields, extra, industry.is_placeholder)
+    if industry.source.startswith("財報"):
+        result["credibility"]["notes"].append("毛利率與淨利率採用您上傳財報的實際數字；產業成長率仍為示意數據。")
     result["warnings"] = rule_warnings(kind, result, params, company, industry)
     result["metric_lights"] = {
         mid: metric_light(kind, mid, result["base"]["metrics"].get(mid), result, params)
