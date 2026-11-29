@@ -36,6 +36,11 @@ def _secret(name: str) -> Optional[str]:
     return os.environ.get(name) or None
 
 
+def secret(name: str) -> Optional[str]:
+    """讀取 st.secrets（或同名環境變數）中的設定；沒有設定回傳 None。"""
+    return _secret(name)
+
+
 def settings() -> Dict[str, Optional[str]]:
     key = _secret("GEMINI_API_KEY")
     if key and ("貼上" in key or key.strip() == ""):
