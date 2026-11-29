@@ -1,0 +1,120 @@
+{
+  "_model": "gemini-3.5-flash-lite",
+  "_generated_at": "2026-11-29 16:30",
+  "questions": {
+    "questions": [
+      {
+        "id": "amount",
+        "rephrased_text": "本次申貸金額設定為多少？"
+      },
+      {
+        "id": "purpose",
+        "rephrased_text": "融資資金之具體用途為何？"
+      },
+      {
+        "id": "delta_revenue",
+        "rephrased_text": "預計本筆融資可增加之年營收為多少？"
+      }
+    ]
+  },
+  "extract": {
+    "extracted": []
+  },
+  "sanity": {
+    "warnings": []
+  },
+  "report": {
+    "headline": "此筆融資規劃在基準與樂觀情況下可行，但建議貸款年限拉長到 2 年，以降低悲觀情境下的還款壓力。",
+    "overall_light": "yellow",
+    "metric_explanations": [
+      {
+        "metric_id": "monthly_payment",
+        "plain_text": "每月還款金額為 169,387 元，屬於固定的現金流出，需確保每月營業現金流足以支應。"
+      },
+      {
+        "metric_id": "total_interest",
+        "plain_text": "總利息為 32,649 元，在短期融資架構下利息負擔相對較輕。"
+      },
+      {
+        "metric_id": "dscr",
+        "plain_text": "償債能力 DSCR 在基準情境為 1.30，代表營業現金流足以應付貸款本息，表現良好。"
+      },
+      {
+        "metric_id": "min_cash",
+        "plain_text": "24 個月最低現金維持在 250 萬元，高於現金安全水位 210 萬元，流動性充足。"
+      }
+    ],
+    "scenario_notes": {
+      "optimistic": "在樂觀情境下，償債能力 DSCR 提升至 1.52，每月還款 169,387 元，最低現金保持 250 萬元。",
+      "base": "在基準情境下，償債能力 DSCR 為 1.30，每月還款 169,387 元，最低現金保持 250 萬元。",
+      "pessimistic": "在悲觀情境下，償債能力 DSCR 下降至 0.78，代表營收衰退時賺的錢不足以應付本息。"
+    },
+    "strategies": [
+      {
+        "title": "拉長貸款年限",
+        "detail": "建議將貸款年限拉長到 2 年，悲觀情境下的償債能力 DSCR 可由 0.78 提升至 1.10，每月還款降至 85,962 元。"
+      },
+      {
+        "title": "選擇短期融資方案",
+        "detail": "資金用途是短期週轉，依短進短出原則建議以短期週轉金支應，總利息 32,649 元較低，旺季收款後即可還清。"
+      },
+      {
+        "title": "控管營運現金水位",
+        "detail": "各情境下最低現金皆維持在 250 萬元，高於現金安全水位 210 萬元，確保企業具備足夠的抗風險能力。"
+      }
+    ],
+    "product_reasons": [
+      {
+        "product_id": "short_term_working_capital",
+        "reason": "符合您短期週轉的資金用途，能有效因應備料與營運資金需求。"
+      },
+      {
+        "product_id": "corporate_account",
+        "reason": "協助企業建立專屬往來帳戶，作為辦理各項融資與財務管理的第一步。"
+      },
+      {
+        "product_id": "advisor_booking",
+        "reason": "由專業顧問與您討論具體還款條件與現金流規劃細節。"
+      }
+    ]
+  },
+  "lead:預約中小企業顧問": {
+    "summary": "阿明古早味小吃（兩家分店）經營 8 年、員工人數 9 人、年營業額 1,800 萬元，預約中小企業顧問尋求長短期融資協助。目前現金 250 萬元，償債能力 DSCR 為 1.30。提醒悲觀情境下 DSCR 約 0.78，成長假設亦偏樂觀。",
+    "key_needs": [
+      "長短期融資",
+      "資金短期週轉"
+    ],
+    "suggested_products": [
+      "short_term_working_capital",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，看到您預約了中小企業顧問想了解長短期融資與資金週轉的規劃，想與您進一步討論相關細節。",
+    "priority": "medium"
+  },
+  "lead:預約開戶／薪轉洽談": {
+    "summary": "阿明古早味小吃（兩家分店）營運 8 年，擁有 9 名員工且年營業額為 18,000,000 元，現預約開戶與薪轉洽談。目前現金有 2,500,000 元，無現有貸款，償債能力 DSCR 為 1.30。",
+    "key_needs": [
+      "預約開戶",
+      "薪轉洽談"
+    ],
+    "suggested_products": [
+      "corporate_account",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，很高興為您服務，我們已收到您預約的開戶與薪轉洽談需求，想跟您進一步了解分店的財務規劃。",
+    "priority": "medium"
+  },
+  "lead:預約理專或真人客服": {
+    "summary": "阿明古早味小吃為營運 8 年的小型餐飲企業，年營業額為 1,800 萬元，現金水位為 250 萬元。客戶預約真人客服諮詢長短期融資，目前償債能力 DSCR 為 1.30。",
+    "key_needs": [
+      "長短期融資",
+      "預約理專或真人客服"
+    ],
+    "suggested_products": [
+      "short_term_working_capital",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，很高興為您服務，了解到您本次預約了真人客服想諮詢長短期融資相關事宜。",
+    "priority": "medium"
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "_model": "gemini-3.5-flash-lite",
+  "_generated_at": "2026-11-29 16:29",
+  "questions": {
+    "questions": [
+      {
+        "id": "headcount",
+        "rephrased_text": "這次打算多找幾個人？"
+      },
+      {
+        "id": "monthly_salary",
+        "rephrased_text": "新人的月薪預計是多少？"
+      },
+      {
+        "id": "revenue_per_person",
+        "rephrased_text": "每位新人一個月能賺回多少業績？"
+      },
+      {
+        "id": "gross_margin",
+        "rephrased_text": "新人賺的錢扣掉成本後，還剩多少比例？"
+      }
+    ]
+  },
+  "extract": {
+    "extracted": []
+  },
+  "sanity": {
+    "warnings": [
+      {
+        "severity": "medium",
+        "title": "一人公司增聘人力壓力",
+        "explanation": "本公司為一人公司，員工數僅 1 人，現有每月固定支出為 120000.0 元/月，若依假設增聘 1 人，月薪為 42000 元/月，將使固定人事成本大幅增加。"
+      }
+    ]
+  },
+  "report": {
+    "headline": "增聘人員可以考慮，但第一年淨效益為負，請務必確認新進人員能準時帶來營收。",
+    "overall_light": "yellow",
+    "metric_explanations": [
+      {
+        "metric_id": "monthly_cost",
+        "plain_text": "每月新增人事成本為 50,400 元，這會讓固定開銷明顯增加。"
+      },
+      {
+        "metric_id": "breakeven_revenue",
+        "plain_text": "每人每月損益兩平營收為 91,636 元，新進人員每個月至少要賺到這個金額才不會虧本。"
+      },
+      {
+        "metric_id": "runway_months",
+        "plain_text": "現金可撐月數超過 24 個月，代表短期之內的現金安全度足夠。"
+      },
+      {
+        "metric_id": "one_year_net",
+        "plain_text": "第一年淨效益為 −109,800 元，顯示初期需要承擔一段虧損期。"
+      }
+    ],
+    "scenario_notes": {
+      "optimistic": "在樂觀情況下，新進人員能帶來 17,977 元的第一年淨效益。",
+      "base": "在基準情況下，第一年淨效益為 −109,800 元，需要注意初期虧損。",
+      "pessimistic": "在悲觀情況下，第一年淨效益會降至 −544,080 元，現金最低會剩下 571,040 元。"
+    },
+    "strategies": [
+      {
+        "title": "留意現金低點",
+        "detail": "在基準情況下，現金最低會降至 761,300 元，請隨時追蹤帳戶現金是否高於安全水位 360,000 元。"
+      },
+      {
+        "title": "掌握損益門檻",
+        "detail": "新進員工每個月需要達到 91,636 元的營收才能打平，建議設立明確的業績目標來追蹤成效。"
+      }
+    ],
+    "product_reasons": [
+      {
+        "product_id": "payroll_service",
+        "reason": "當您增聘人員後，薪資轉帳服務能幫您一次撥付員工薪資，省下繁瑣的作業時間。"
+      },
+      {
+        "product_id": "corporate_account",
+        "reason": "建立企業開戶能協助您妥善管理日益增加的人事收支，是公司穩健營運的第一步。"
+      },
+      {
+        "product_id": "advisor_booking",
+        "reason": "預約顧問可以與您討論面對增聘人員帶來的初期虧損時，該如何做好長遠的財務規劃。"
+      }
+    ]
+  },
+  "lead:預約中小企業顧問": {
+    "summary": "小日子品牌設計工作室為營業 4 年的設計與行銷服務一人公司，年營業額為 3,000,000 元，現金 800,000 元。客戶預約顧問是為了評估增聘人員，目前財務體質現金可撐月數超過 24 個月。惟增聘將使固定人事成本大幅增加，且第一年淨效益為 −109,800 元。",
+    "key_needs": [
+      "增聘人員評估",
+      "現金流管理",
+      "人事成本規劃"
+    ],
+    "suggested_products": [
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行中小企業財務顧問，看到您預約了顧問服務想了解關於增聘人員的財務規劃，想與您進一步討論相關的資金與成本評估。",
+    "priority": "medium"
+  },
+  "lead:預約開戶／薪轉洽談": {
+    "summary": "小日子品牌設計工作室為營業 4 年的一人公司，年營收 3,000,000 元，現金 800,000 元，目前無貸款。客戶預約開戶／薪轉洽談，主要因應增聘人員需求進行財務規劃。",
+    "key_needs": [
+      "預約開戶",
+      "薪轉洽談"
+    ],
+    "suggested_products": [
+      "corporate_account",
+      "payroll_service",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，很高興為您服務，想與您進一步洽談預約開戶與薪轉相關事宜。",
+    "priority": "medium"
+  },
+  "lead:預約理專或真人客服": {
+    "summary": "小日子品牌設計工作室為營業 4 年的一人公司，年營業額為 3,000,000 元，現有現金 800,000 元。客戶預約真人客服是想了解增聘人員計畫，目前評估每月新增人事成本為 50,400 元。",
+    "key_needs": [
+      "增聘人員規劃",
+      "人力成本評估"
+    ],
+    "suggested_products": [
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，很高興為您服務，想請問您這次預約是希望了解關於增聘人員的財務規劃與諮詢嗎？",
+    "priority": "medium"
+  }
+}
