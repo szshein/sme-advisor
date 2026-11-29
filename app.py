@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 import streamlit as st
 
 from content import disclaimers
-from content.financials import FIELD_LABELS as FS_LABELS, TEMPLATE_CSV, derive as fs_derive, parse_table
+from content.financials import FIELD_LABELS as FS_LABELS, derive as fs_derive, parse_table
 from content.formatting import fmt_money, fmt_pct, fmt_ratio
 from content.question_bank import QUESTION_BANK, get_questions
 from content.leads_store import BOOKING_TYPES, TIME_SLOTS, add_lead, deal_amount, new_booking_id, priority, tags
@@ -367,7 +367,7 @@ def _fs_preview(pending: Dict[str, Any]) -> None:
     """顯示讀到的財報數字（可修改）與程式算出的比率，按「套用」才帶入 Step 1。"""
     import pandas as pd
     ss = st.session_state
-    st.markdown(f"**讀取結果：{ui.esc(pending['file'])}**" + ("　<span class='ai-tag'>AI 讀取</span>" if pending.get("by_ai") else ""),
+    st.markdown(f"**讀取結果：{ui.esc(pending['file'])}**" + ("　<span class='ai-tag'>AI 試讀</span>" if pending.get("by_ai") else ""),
                 unsafe_allow_html=True)
     for n in pending.get("notes", []):
         st.caption(n)
@@ -413,8 +413,35 @@ def _fs_preview(pending: Dict[str, Any]) -> None:
         st.rerun()
 
 
+AI_FILE_TYPES = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                 ".webp": "image/webp", ".heic": "image/heic", ".heif": "image/heif"}
+
+
+def _read_financials(name: str, data: bytes, mime: Optional[str]) -> Dict[str, Any]:
+    """任何格式都先請 AI 試讀；AI 不能用時，Excel／CSV 改由程式依科目名稱解析。"""
+    lower = name.lower()
+    ext = next((e for e in AI_FILE_TYPES if lower.endswith(e)), None)
+    is_sheet = lower.endswith((".xlsx", ".xlsm", ".csv", ".txt"))
+    if not (ext or is_sheet):
+        raise ValueError("這個檔案格式目前讀不了。請改上傳 PDF、Excel、CSV，或直接拍一張財報的照片")
+    if llm_client.is_configured():
+        try:
+            with st.spinner("AI 正在讀取財報數字…"):
+                parsed = llm.read_financials_file(data, mime or AI_FILE_TYPES.get(ext, "application/pdf"), name)
+            parsed["by_ai"] = True
+            return parsed
+        except Exception as exc:
+            if not is_sheet:
+                raise ValueError(f"AI 這次沒有讀到財報內容（{str(exc)[:80]}）。可以再上傳一次，或直接在下方手動填寫")
+    elif not is_sheet:
+        raise ValueError("目前 AI 無法使用，PDF 和照片暫時讀不了，請直接在下方手動填寫")
+    parsed = parse_table(name, data)  # 備援：程式依科目名稱解析試算表
+    parsed["notes"] = ["AI 暫時無法使用，已改由系統依科目名稱解析，請仔細核對。"] + parsed.get("notes", [])
+    return parsed
+
+
 def financials_panel() -> None:
-    """Step 1 選填：上傳財報自動帶入。Excel／CSV 由程式解析；PDF／圖片由 AI 讀取數字，使用者確認後才帶入。"""
+    """Step 1 選填：上傳財報，不限格式，放上去就交給 AI 試讀；使用者核對後按「套用」才帶入。"""
     ss = st.session_state
     with st.expander("📄 有財報嗎？上傳後自動帶入（選填）", expanded=bool(ss.fs_pending)):
         if ss.fs:
@@ -424,27 +451,20 @@ def financials_panel() -> None:
             if st.button("移除財報資料"):
                 ss.fs, ss.fs_fields = None, []
                 st.rerun()
-        st.caption("支援 Excel／CSV：由系統直接解析，不會傳給 AI。也支援 PDF 或照片：會交給 AI 讀取數字，"
-                   "讀完請您核對後再帶入。")
-        st.download_button("⬇️ 下載財報範本（CSV）", data=TEMPLATE_CSV.encode("utf-8-sig"), file_name="財報範本.csv",
-                           mime="text/csv")
-        up = st.file_uploader("上傳損益表／資產負債表", type=["xlsx", "csv", "pdf", "png", "jpg", "jpeg"], key="fs_upload")
-        if up is not None and st.button("讀取財報"):
-            data, name = up.getvalue(), up.name
+        st.caption("損益表、資產負債表都可以，格式不限（PDF、Excel、CSV，或直接拍照）。放上去後 AI 會自動試讀數字，"
+                   "讀完請您核對再帶入。財報內容會交給 AI 處理。")
+        up = st.file_uploader("上傳財報", key="fs_upload")
+        if up is not None and ss.get("fs_read_id") != up.file_id:  # 新上傳的檔案才讀，避免重複呼叫 AI
+            ss.fs_read_id = up.file_id
             try:
-                if name.lower().endswith((".pdf", ".png", ".jpg", ".jpeg")):
-                    if not llm_client.is_configured():
-                        raise ValueError("目前沒有設定 AI 金鑰，無法讀取 PDF／照片")
-                    mime = up.type or ("application/pdf" if name.lower().endswith(".pdf") else "image/png")
-                    with st.spinner("AI 正在讀取財報數字…"):
-                        parsed = llm.read_financials_file(data, mime)
-                    parsed["by_ai"] = True
-                else:
-                    parsed = parse_table(name, data)
-                ss.fs_pending = {"file": name, **parsed}
+                parsed = _read_financials(up.name, up.getvalue(), up.type)
+                ss.fs_pending = {"file": up.name, **parsed}
                 st.session_state.pop("fs_editor", None)
+                ss.fs_error = None
             except Exception as exc:
-                st.error(f"讀取失敗：{exc}。建議下載範本，填好後用 Excel／CSV 上傳。")
+                ss.fs_pending, ss.fs_error = None, str(exc)
+        if ss.get("fs_error"):
+            st.error(ss.fs_error)
         if ss.fs_pending:
             _fs_preview(ss.fs_pending)
 
