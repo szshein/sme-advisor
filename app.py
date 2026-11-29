@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 import streamlit as st
 
 from content import disclaimers
+from content.financials import FIELD_LABELS as FS_LABELS, TEMPLATE_CSV, derive as fs_derive, parse_table
 from content.formatting import fmt_money, fmt_pct, fmt_ratio
 from content.question_bank import QUESTION_BANK, get_questions
 from content.leads_store import BOOKING_TYPES, TIME_SLOTS, add_lead, deal_amount, new_booking_id, priority, tags
@@ -113,6 +114,9 @@ def init_state() -> None:
     ss.setdefault("authorized", False)  # 強化版：是否已授權帶入帳戶資料
     ss.setdefault("account_id", None)
     ss.setdefault("prefilled", [])      # 由帳戶資料帶入的欄位
+    ss.setdefault("fs", None)           # 已套用的財報：檔名、毛利率、淨利率
+    ss.setdefault("fs_fields", [])      # 由財報帶入的欄位
+    ss.setdefault("fs_pending", None)   # 已讀取、等待使用者確認的財報
     ss.setdefault("persona_id", None)
     ss.setdefault("action", None)       # Step 6 目前展開的行動
     ss.setdefault("bookings", {})       # 預約類型 → 預約編號
@@ -152,9 +156,13 @@ def wval(name: str, fallback: Any = None) -> Any:
 
 
 PREFILL_NOTE = "　🔗 已由帳戶資料帶入"
+FS_NOTE = "　📄 已由財報帶入"
 
 
 def prefill_note(field: str) -> str:
+    """欄位旁的來源標示：財報優先於帳戶資料（後帶入的覆蓋先帶入的）。"""
+    if field in st.session_state.get("fs_fields", []):
+        return FS_NOTE
     return PREFILL_NOTE if field in st.session_state.get("prefilled", []) else ""
 
 
@@ -195,7 +203,16 @@ def company_from_state() -> CompanyProfile:
 
 
 def industry_ref(name: str) -> IndustryRef:
-    return IndustryRef(**INDUSTRIES[name])
+    """產業參考值；使用者套用了財報時，毛利率與淨利率改用財報的實際數字。"""
+    ref = dict(INDUSTRIES[name])
+    fs = st.session_state.get("fs")
+    if fs and (fs.get("gross_margin") is not None or fs.get("net_margin") is not None):
+        if fs.get("gross_margin") is not None:
+            ref["gross_margin"] = fs["gross_margin"]
+        if fs.get("net_margin") is not None:
+            ref["net_margin"] = fs["net_margin"]
+        ref["source"] = "財報（毛利率、淨利率）"
+    return IndustryRef(**ref)
 
 
 # ---------------------------------------------------------------------------
@@ -346,20 +363,107 @@ def save_profile() -> None:
         p["loan_principal"], p["loan_monthly_payment"] = 0, 0
 
 
+def _fs_preview(pending: Dict[str, Any]) -> None:
+    """顯示讀到的財報數字（可修改）與程式算出的比率，按「套用」才帶入 Step 1。"""
+    import pandas as pd
+    ss = st.session_state
+    st.markdown(f"**讀取結果：{ui.esc(pending['file'])}**" + ("　<span class='ai-tag'>AI 讀取</span>" if pending.get("by_ai") else ""),
+                unsafe_allow_html=True)
+    for n in pending.get("notes", []):
+        st.caption(n)
+    rows = [{"項目": FS_LABELS[f["field"]], "報表上的科目": str(f["label"])[:40], "金額（元）": round(pending["values"][f["field"]])}
+            for f in pending["found"]]
+    edited = st.data_editor(pd.DataFrame(rows), hide_index=True, use_container_width=True, key="fs_editor",
+                            disabled=["項目", "報表上的科目"],
+                            column_config={"金額（元）": st.column_config.NumberColumn(format="localized", step=1000)})
+    label_to_id = {v: k for k, v in FS_LABELS.items()}
+    values = {label_to_id[r["項目"]]: float(r["金額（元）"]) for _, r in edited.iterrows() if pd.notna(r["金額（元）"])}
+    d = fs_derive(values, pending["months"])
+    f, r = d["fields"], d["ratios"]
+    lines = []
+    if "revenue_exact" in f:
+        lines.append(f"年營收：{fmt_money(f['revenue_exact'])}")
+    if r["gross_margin"] is not None:
+        lines.append(f"毛利率：{fmt_pct(r['gross_margin'])}（取代產業參考值）")
+    if r["net_margin"] is not None:
+        lines.append(f"淨利率：{fmt_pct(r['net_margin'])}（用於估算現有營業現金流）")
+    if "monthly_fixed_cost" in f:
+        lines.append(f"每月固定支出：{fmt_money(f['monthly_fixed_cost'])}（營業費用 ÷ 12，推估）")
+    if "cash" in f:
+        lines.append(f"可動用現金：{fmt_money(f['cash'])}")
+    if "loan_principal" in f:
+        lines.append(f"借款餘額：{fmt_money(f['loan_principal'])}（短期＋長期借款）")
+    st.markdown("**將帶入的數字（由程式計算）**\n\n" + "\n".join(f"- {x}" for x in lines))
+    for w in d["warnings"]:
+        st.warning(w)
+    c1, c2, _ = st.columns([1.2, 1, 3])
+    if c1.button("✓ 套用到公司背景", type="primary", disabled=not f):
+        p = ss.profile
+        p.update({k: v for k, v in f.items()})
+        ss.fs = {"file": pending["file"], "gross_margin": r["gross_margin"], "net_margin": r["net_margin"],
+                 "by_ai": bool(pending.get("by_ai"))}
+        ss.fs_fields = list(f) + (["loan_principal"] if "loan_principal" in f else [])
+        for field in list(f) + ["exact_toggle", "revenue_exact"]:
+            st.session_state.pop(f"w_{field}", None)
+        ss.fs_pending = None
+        st.session_state.pop("fs_editor", None)
+        st.rerun()
+    if c2.button("取消"):
+        ss.fs_pending = None
+        st.rerun()
+
+
+def financials_panel() -> None:
+    """Step 1 選填：上傳財報自動帶入。Excel／CSV 由程式解析；PDF／圖片由 AI 讀取數字，使用者確認後才帶入。"""
+    ss = st.session_state
+    with st.expander("📄 有財報嗎？上傳後自動帶入（選填）", expanded=bool(ss.fs_pending)):
+        if ss.fs:
+            gm = fmt_pct(ss.fs["gross_margin"]) if ss.fs["gross_margin"] is not None else "—"
+            nm = fmt_pct(ss.fs["net_margin"]) if ss.fs["net_margin"] is not None else "—"
+            st.success(f"已套用「{ss.fs['file']}」：毛利率 {gm}、淨利率 {nm}，分析時會取代產業參考值。")
+            if st.button("移除財報資料"):
+                ss.fs, ss.fs_fields = None, []
+                st.rerun()
+        st.caption("支援 Excel／CSV：由系統直接解析，不會傳給 AI。也支援 PDF 或照片：會交給 AI 讀取數字，"
+                   "讀完請您核對後再帶入。")
+        st.download_button("⬇️ 下載財報範本（CSV）", data=TEMPLATE_CSV.encode("utf-8-sig"), file_name="財報範本.csv",
+                           mime="text/csv")
+        up = st.file_uploader("上傳損益表／資產負債表", type=["xlsx", "csv", "pdf", "png", "jpg", "jpeg"], key="fs_upload")
+        if up is not None and st.button("讀取財報"):
+            data, name = up.getvalue(), up.name
+            try:
+                if name.lower().endswith((".pdf", ".png", ".jpg", ".jpeg")):
+                    if not llm_client.is_configured():
+                        raise ValueError("目前沒有設定 AI 金鑰，無法讀取 PDF／照片")
+                    mime = up.type or ("application/pdf" if name.lower().endswith(".pdf") else "image/png")
+                    with st.spinner("AI 正在讀取財報數字…"):
+                        parsed = llm.read_financials_file(data, mime)
+                    parsed["by_ai"] = True
+                else:
+                    parsed = parse_table(name, data)
+                ss.fs_pending = {"file": name, **parsed}
+                st.session_state.pop("fs_editor", None)
+            except Exception as exc:
+                st.error(f"讀取失敗：{exc}。建議下載範本，填好後用 Excel／CSV 上傳。")
+        if ss.fs_pending:
+            _fs_preview(ss.fs_pending)
+
+
 def step1() -> None:
     p = st.session_state.profile
     st.subheader("公司背景")
     st.caption("先大概填就好，之後都可以回來修改。")
+    financials_panel()
     with st.container(border=True):
         c1, c2 = st.columns(2)
         with c1:
             st.text_input("公司名稱（選填）", key=bind("name", p["name"]), placeholder="例如：精準機械股份有限公司")
             if prefill_note("name"):
-                st.caption(PREFILL_NOTE.strip())
+                st.caption(prefill_note("name").strip())
             industries = list(INDUSTRIES)
             st.selectbox("產業別", industries, key=bind("industry", p["industry"]))
             if prefill_note("industry"):
-                st.caption(PREFILL_NOTE.strip())
+                st.caption(prefill_note("industry").strip())
             st.selectbox("公司型態", COMPANY_TYPES, key=bind("company_type", p["company_type"]))
             st.number_input("員工數（人）", min_value=1, max_value=10000, step=1, key=bind("employees", int(p["employees"])))
             st.number_input("營運年數（年）", min_value=0, max_value=200, step=1,
@@ -379,7 +483,7 @@ def step1() -> None:
     with st.container(border=True):
         st.radio("目前有借款嗎？", ["無", "有"], key=bind("has_loan", "有" if p["has_loan"] else "無"), horizontal=True)
         if prefill_note("has_loan"):
-            st.caption(PREFILL_NOTE.strip())
+            st.caption(prefill_note("has_loan").strip())
         if wval("has_loan") == "有":
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -388,7 +492,7 @@ def step1() -> None:
                 st.number_input("年利率（%）", min_value=0.0, max_value=20.0, step=0.1, format="%.2f",
                                 key=bind("loan_rate", float(p["loan_rate"]) * 100))
                 if prefill_note("loan_rate"):
-                    st.caption(PREFILL_NOTE.strip())
+                    st.caption(prefill_note("loan_rate").strip())
             with c3:
                 money_input("每月還款（元）", "loan_monthly_payment", p["loan_monthly_payment"])
 
@@ -904,7 +1008,7 @@ def submit_booking(booking_type: str, name: str, phone: str, slot: str) -> str:
         "amount": deal_amount(result),
         "priority": priority(result),
         "ai_priority": summary.get("priority"),
-        "tags": tags(result, c.get("is_customer", False), ss.authorized),
+        "tags": tags(result, c.get("is_customer", False), ss.authorized) + (["已上傳財報"] if ss.get("fs") else []),
         "key_needs": summary.get("key_needs", []),
         "summary": summary["summary"],
         "opening_line": summary["opening_line"],
