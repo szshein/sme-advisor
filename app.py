@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 import streamlit as st
 
 from content import disclaimers
+from content import company_registry
 from content.financials import FIELD_LABELS as FS_LABELS, derive as fs_derive, parse_table
 from content.formatting import fmt_money, fmt_pct, fmt_ratio
 from content.question_bank import QUESTION_BANK, get_questions
@@ -117,6 +118,10 @@ def init_state() -> None:
     ss.setdefault("fs", None)           # 已套用的財報：檔名、毛利率、淨利率
     ss.setdefault("fs_fields", [])      # 由財報帶入的欄位
     ss.setdefault("fs_pending", None)   # 已讀取、等待使用者確認的財報
+    ss.setdefault("entry", None)        # 入口：login／taxid／manual
+    ss.setdefault("registry", None)     # 經濟部商工登記查詢結果
+    ss.setdefault("registry_error", None)
+    ss.setdefault("registry_fields", [])  # 由商工登記帶入的欄位
     ss.setdefault("persona_id", None)
     ss.setdefault("action", None)       # Step 6 目前展開的行動
     ss.setdefault("bookings", {})       # 預約類型 → 預約編號
@@ -157,13 +162,33 @@ def wval(name: str, fallback: Any = None) -> Any:
 
 PREFILL_NOTE = "　🔗 已由帳戶資料帶入"
 FS_NOTE = "　📄 已由財報帶入"
+REGISTRY_NOTE = "　🏛️ 已由商工登記帶入"
 
 
 def prefill_note(field: str) -> str:
-    """欄位旁的來源標示：財報優先於帳戶資料（後帶入的覆蓋先帶入的）。"""
-    if field in st.session_state.get("fs_fields", []):
+    """欄位旁的來源標示：財報 > 帳戶資料 > 商工登記（越精確的來源越優先）。"""
+    ss = st.session_state
+    if field in ss.get("fs_fields", []):
         return FS_NOTE
-    return PREFILL_NOTE if field in st.session_state.get("prefilled", []) else ""
+    if field in ss.get("prefilled", []):
+        return "　🔗 依帳戶入帳推估，建議確認或上傳財報" if field == "revenue_exact" else PREFILL_NOTE
+    return REGISTRY_NOTE if field in ss.get("registry_fields", []) else ""
+
+
+def note_caption(field: str) -> None:
+    if prefill_note(field):
+        st.caption(prefill_note(field).strip())
+
+
+def band_for(revenue: float) -> str:
+    """年營收 → 年營收區間（帶入精確營收時，區間也跟著對上）。"""
+    if revenue < 5_000_000:
+        return "500 萬以下"
+    if revenue < 30_000_000:
+        return "500 萬–3,000 萬"
+    if revenue < 100_000_000:
+        return "3,000 萬–1 億"
+    return "1 億以上"
 
 
 def money_input(label: str, name: str, value: float, help: Optional[str] = None, min_value: int = 0) -> int:
@@ -179,16 +204,23 @@ def apply_account(account: Dict[str, Any]) -> None:
     p = ss.profile
     loan = account.get("existing_loan")
     p.update({"name": account["company_name"], "industry": account["industry"],
+              "company_type": account.get("company_type", p["company_type"]),
+              "employees": account.get("employees", p["employees"]),
+              "years_operating": account.get("years_operating", p["years_operating"]),
               "monthly_fixed_cost": account["monthly_avg_expense"], "cash": account["cash"],
               "has_loan": bool(loan), "loan_principal": loan["principal"] if loan else 0,
               "loan_rate": loan["annual_rate"] if loan else 0.03,
               "loan_monthly_payment": loan["monthly_payment"] if loan else 0})
-    ss.prefilled = ["name", "industry", "monthly_fixed_cost", "cash", "has_loan"] + \
+    if account.get("annual_inflow"):
+        p["revenue_exact"] = account["annual_inflow"]
+        p["revenue_band"] = band_for(account["annual_inflow"])
+    ss.prefilled = ["name", "industry", "company_type", "employees", "years_operating", "monthly_fixed_cost", "cash",
+                    "has_loan"] + (["revenue_exact"] if account.get("annual_inflow") else []) + \
         (["loan_principal", "loan_rate", "loan_monthly_payment"] if loan else [])
     ss.authorized, ss.account_id = True, account["account_id"]
     ss.is_customer = "是"
     # 只清掉會被帶入的 Step 1 欄位，讓它們改用帳戶資料重新初始化（不要動到 Step 0 的選項）
-    for field in ss.prefilled + ["exact_toggle", "revenue_exact"]:
+    for field in ss.prefilled + ["exact_toggle", "revenue_exact", "revenue_band"]:
         st.session_state.pop(f"w_{field}", None)
 
 
@@ -228,6 +260,7 @@ def load_persona(persona: Dict[str, Any], jump_to: int) -> None:
     ss.answers = dict(persona["answers"])
     ss.use_default = {k: False for k in persona["answers"]}
     ss.free_text = persona.get("free_text", "")
+    ss.entry = "login" if persona.get("account_id") else "manual"
     if persona.get("account_id"):
         apply_account(load_accounts()[persona["account_id"]])
         ss.profile.update(persona["company"])  # 以案例資料為準（與帳戶資料一致）
@@ -274,7 +307,29 @@ def sidebar() -> None:
 # ---------------------------------------------------------------------------
 # Step 0｜入口
 # ---------------------------------------------------------------------------
+ENTRIES = [
+    ("login", "🏦", "華南企業網銀登入", "既有客戶：授權後帳戶資料自動帶入，幾乎不用打字。"),
+    ("taxid", "🔎", "輸入統一編號", "從經濟部商工登記帶入公司名稱、產業、營運年數。"),
+    ("manual", "✍️", "直接手動填寫", "先快速試算，資料全部自己填。"),
+]
+
+
+def choose_entry(entry: str) -> None:
+    """切換入口時，清掉其他入口帶入的資料，避免混在一起（已套用的財報保留）。"""
+    ss = st.session_state
+    if ss.entry == entry:
+        return
+    if ss.authorized:
+        revoke_account()
+    ss.entry, ss.registry, ss.registry_error, ss.registry_fields = entry, None, None, []
+    fs, fs_fields = ss.fs, ss.fs_fields
+    ss.profile = default_profile()
+    ss.fs, ss.fs_fields = fs, fs_fields
+    clear_widgets()
+
+
 def step0() -> None:
+    ss = st.session_state
     st.markdown(f'<div class="hero"><h1>{ui.esc(APP_NAME)}</h1><p>{ui.esc(TAGLINE)}</p></div>',
                 unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
@@ -286,45 +341,62 @@ def step0() -> None:
         col.markdown(f'<div class="card"><h3>{icon} {title}</h3><div class="muted">{body}</div></div>',
                      unsafe_allow_html=True)
 
+    ui.section("請選擇開始方式")
+    cols = st.columns(3)
+    for col, (eid, icon, title, desc) in zip(cols, ENTRIES):
+        with col.container(border=True):
+            st.markdown(f"**{icon} {title}**")
+            st.caption(desc)
+            chosen = ss.entry == eid
+            if st.button("已選擇 ✓" if chosen else "選擇", key=f"entry_{eid}", type="primary" if chosen else "secondary",
+                         use_container_width=True):
+                choose_entry(eid)
+                st.rerun()
+
+    if ss.entry == "login":
+        login_panel()
+    elif ss.entry == "taxid":
+        taxid_panel()
+    elif ss.entry == "manual":
+        with st.container(border=True):
+            st.checkbox("我已經是華南銀行的客戶", key=bind("customer_flag", ss.is_customer == "是"))
+    if not ss.entry:
+        return
+
     with st.container(border=True):
-        key = bind("is_customer", st.session_state.is_customer)
-        st.radio("您目前是華南銀行的客戶嗎？", ["否", "是"], key=key, horizontal=True)
-        key = bind("literacy", st.session_state.literacy)
-        st.radio("您對財務分析的熟悉程度？", LITERACY, key=key, horizontal=True,
+        st.radio("您對財務分析的熟悉程度？", LITERACY, key=bind("literacy", ss.literacy), horizontal=True,
                  help="會影響報告的用語深淺；選「熟悉」可展開看計算公式。")
 
-    ss = st.session_state
-    if wval("is_customer") == "是":
-        authorization_panel()
-    elif ss.authorized:
-        revoke_account()
-
-    label = "開始 →" if wval("is_customer") == "否" or ss.authorized else "暫不授權，手動輸入 →"
-    if st.button(label, type="primary" if (wval("is_customer") == "否" or ss.authorized) else "secondary"):
-        ss.is_customer = wval("is_customer")
-        ss.literacy = wval("literacy")
+    ready = ss.entry == "manual" or (ss.entry == "login" and ss.authorized) or (ss.entry == "taxid" and ss.registry)
+    if st.button("下一步：確認公司資料 →", type="primary", disabled=not ready):
+        ss.literacy = wval("literacy", ss.literacy)
+        if ss.entry != "login":
+            ss.is_customer = "是" if wval("customer_flag") else "否"
         go(1)
 
 
-def authorization_panel() -> None:
-    """強化版：模擬開放金融授權同意畫面。"""
+def login_panel() -> None:
+    """華南客戶：模擬企業網銀登入＋資料授權。不做帳號密碼欄位，正式版由華南換成真正的網銀登入。"""
     ss = st.session_state
     accounts = load_accounts()
     if ss.authorized:
         acc = accounts[ss.account_id]
-        st.success(f"✅ 已授權帶入「{acc['company_name']}」的帳戶資料（共 {len(ss.prefilled)} 項），下一步會自動填好。")
+        st.success(f"✅ 已登入並授權「{acc['company_name']}」，共帶入 {len(ss.prefilled)} 項資料，下一步請確認。")
         st.caption(disclaimers.MOCK_DATA_NOTICE)
-        if st.button("撤回授權"):
+        if st.button("登出並撤回授權"):
             revoke_account()
+            ss.profile = default_profile()
+            clear_widgets()
             st.rerun()
         return
     with st.container(border=True):
-        st.markdown("#### 🔐 授權帶入帳戶資料")
-        st.markdown("授權後，系統會讀取以下資料並自動帶入公司背景，讓分析更準確、也省去手動輸入：")
+        st.markdown("#### 🏦 模擬企業網銀登入")
+        st.caption("展示版：按下後直接以虛構公司登入，未連結任何真實帳戶。正式上線時，這裡會換成華南企業網銀的登入。")
+        st.markdown("登入並授權後，系統會讀取以下資料，自動帶入公司背景：")
         c1, c2, c3 = st.columns(3)
         for col, (icon, title, body) in zip((c1, c2, c3), [
-            ("📈", "近 12 個月存款餘額", "了解您的現金水位變化"),
-            ("🧾", "每月平均支出", "估算現金安全水位"),
+            ("📈", "存款與入帳", "現金、近 12 個月存款走勢、入帳推估營收"),
+            ("🧾", "支出與薪轉", "每月平均支出、薪轉人數"),
             ("🏦", "現有貸款", "剩餘本金、利率、每月還款"),
         ]):
             col.markdown(f"<div class='card'><h3>{icon} {title}</h3><div class='muted'>{body}</div></div>",
@@ -333,15 +405,87 @@ def authorization_panel() -> None:
                     "- **使用目的**：僅用於本次財務分析與顧問諮詢\n"
                     "- **隨時撤回**：您可以隨時在本頁或網路銀行撤回授權，撤回後資料即停止使用")
         ids = list(accounts)
-        acc_id = st.selectbox("展示用帳戶", ids, format_func=lambda i: accounts[i]["company_name"],
-                              help="展示用：選擇要模擬帶入的虛構帳戶。")
-        st.caption(f"ℹ️ {disclaimers.MOCK_DATA_NOTICE}")
-        if st.button("同意並授權", type="primary"):
+        acc_id = st.selectbox("展示用虛構公司", ids, format_func=lambda i: accounts[i]["company_name"])
+        if st.button("模擬登入並同意授權", type="primary"):
             with st.spinner("正在安全連線並讀取帳戶資料…"):
                 time.sleep(1.5)
-            ss.literacy = wval("literacy")
+            ss.literacy = wval("literacy", ss.literacy)
             apply_account(accounts[acc_id])
             st.rerun()
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def registry_lookup(tax_id: str) -> Dict[str, Any]:
+    return company_registry.lookup(tax_id)
+
+
+def apply_registry(info: Dict[str, Any]) -> None:
+    """把經濟部商工登記的資料帶入 Step 1，並記錄哪些欄位是帶入的。"""
+    ss = st.session_state
+    p = ss.profile
+    fields = ["name"]
+    p.update({"name": info["name"], "tax_id": info["tax_id"], "address": info.get("address"),
+              "representative": info.get("representative"), "registry_kind": info.get("organization")})
+    if info.get("years_operating") is not None:
+        p["years_operating"] = info["years_operating"]
+        fields.append("years_operating")
+    if info.get("industry_guess"):
+        p["industry"] = info["industry_guess"]
+        fields.append("industry")
+    if info.get("is_manufacturer"):
+        p["company_type"] = "製造工廠"
+        fields.append("company_type")
+    ss.registry, ss.registry_fields = info, fields
+    for field in fields:
+        st.session_state.pop(f"w_{field}", None)
+
+
+def taxid_panel() -> None:
+    ss = st.session_state
+    with st.container(border=True):
+        st.markdown("#### 🔎 輸入統一編號")
+        c1, c2 = st.columns([3, 1])
+        tax_id = c1.text_input("統一編號（8 碼）", max_chars=8, key=bind("tax_id", ss.profile.get("tax_id", "")),
+                               placeholder="例如：22099131")
+        c2.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+        if c2.button("查詢", type="primary", use_container_width=True):
+            tax_id = (tax_id or "").strip()
+            if not company_registry.valid_tax_id(tax_id):
+                ss.registry, ss.registry_error = None, "統一編號格式不正確，請確認是 8 位數字。"
+            else:
+                try:
+                    with st.spinner("正在查詢經濟部商工登記…"):
+                        apply_registry(registry_lookup(tax_id))
+                    ss.registry_error = None
+                except company_registry.RegistryError as exc:
+                    ss.registry, ss.registry_error = None, str(exc)
+            st.rerun()
+        if ss.registry_error:
+            st.error(ss.registry_error)
+            if st.button("改為手動填寫"):
+                choose_entry("manual")
+                st.rerun()
+        info = ss.registry
+        if info:
+            setup = info.get("setup_date")
+            rows = [
+                ("名稱", info["name"]),
+                ("類型", f"{info.get('kind')}（{info.get('organization')}）"),
+                ("登記狀態", info.get("status") or "—"),
+                ("設立日期", f"{setup:%Y/%m/%d}（營運約 {info['years_operating']} 年）" if setup else "—"),
+                ("資本額", (f"{info['capital'] / 1e8:,.1f}".rstrip("0").rstrip(".") + " 億元" if info["capital"] >= 1e8
+                         else fmt_money(info["capital"])) if info.get("capital") else "—"),
+                ("地址", info.get("address") or "—"),
+                ("產業判斷", f"{info['industry_guess']}（依營業項目「{info['industry_basis']}」）" if info.get("industry_guess")
+                 else "無法從營業項目判斷，下一步請自行選擇"),
+            ]
+            body = "".join(f"<tr><td style='width:22%'>{ui.esc(k)}</td><td>{ui.esc(v)}</td></tr>" for k, v in rows)
+            st.markdown(f"<div class='card' style='overflow-x:auto'><table style='width:100%'>{body}</table></div>",
+                        unsafe_allow_html=True)
+            if not info.get("active"):
+                st.warning(f"這個統編目前的登記狀態是「{info.get('status')}」，請確認是否輸入正確。")
+            st.caption("資料來源：經濟部商工登記公示資料（公開資訊）。營收、現金等財務數字不公開，下一步可以上傳財報自動帶入。")
+            st.checkbox("我已經是華南銀行的客戶", key=bind("customer_flag", ss.is_customer == "是"))
 
 
 # ---------------------------------------------------------------------------
@@ -471,23 +615,31 @@ def financials_panel() -> None:
 
 def step1() -> None:
     p = st.session_state.profile
-    st.subheader("公司背景")
-    st.caption("先大概填就好，之後都可以回來修改。")
+    ss = st.session_state
+    st.subheader("確認公司資料" if (ss.authorized or ss.registry) else "公司背景")
+    if ss.authorized:
+        st.info("以下資料已由華南帳戶自動帶入，請確認是否正確。營收是依入帳推估，上傳財報可以更準確。")
+    elif ss.registry:
+        st.info(f"已由經濟部商工登記帶入「{ss.registry['name']}」的基本資料。營收、現金等財務數字不公開，"
+                "可以上傳財報自動帶入，或直接填寫。")
+    else:
+        st.caption("先大概填就好，之後都可以回來修改。")
     financials_panel()
     with st.container(border=True):
         c1, c2 = st.columns(2)
         with c1:
             st.text_input("公司名稱（選填）", key=bind("name", p["name"]), placeholder="例如：精準機械股份有限公司")
-            if prefill_note("name"):
-                st.caption(prefill_note("name").strip())
+            note_caption("name")
             industries = list(INDUSTRIES)
             st.selectbox("產業別", industries, key=bind("industry", p["industry"]))
-            if prefill_note("industry"):
-                st.caption(prefill_note("industry").strip())
+            note_caption("industry")
             st.selectbox("公司型態", COMPANY_TYPES, key=bind("company_type", p["company_type"]))
+            note_caption("company_type")
             st.number_input("員工數（人）", min_value=1, max_value=10000, step=1, key=bind("employees", int(p["employees"])))
+            note_caption("employees")
             st.number_input("營運年數（年）", min_value=0, max_value=200, step=1,
                             key=bind("years_operating", int(p["years_operating"])))
+            note_caption("years_operating")
         with c2:
             st.selectbox("年營收區間", list(REVENUE_BANDS), key=bind("revenue_band", p["revenue_band"]))
             st.toggle("我知道精確的年營收", key=bind("exact_toggle", p.get("revenue_exact") is not None))
@@ -519,6 +671,7 @@ def step1() -> None:
     b1, b2, _ = st.columns([1, 1, 4])
     if b1.button("← 上一步"):
         save_profile()
+        clear_widgets()
         go(0)
     if b2.button("下一步 →", type="primary"):
         save_profile()
@@ -1017,8 +1170,10 @@ def submit_booking(booking_type: str, name: str, phone: str, slot: str) -> str:
         "created_at": now.isoformat(timespec="seconds"),
         "booking_type": booking_type,
         "contact": {"name": name, "phone": phone, "time_slot": slot},
-        "company": {k: c.get(k) for k in ("name", "industry", "company_type", "employees", "annual_revenue",
-                                           "years_operating", "cash")},
+        "company": {**{k: c.get(k) for k in ("name", "industry", "company_type", "employees", "annual_revenue",
+                                             "years_operating", "cash")},
+                    **{k: ss.profile.get(k) for k in ("tax_id", "address", "representative", "registry_kind")}},
+        "entry": {"login": "網銀登入", "taxid": "統編查詢", "manual": "手動填寫"}.get(ss.entry, "手動填寫"),
         "category": result["category"],
         "headline": report["headline"],
         "overall_light": result["overall_light"],
