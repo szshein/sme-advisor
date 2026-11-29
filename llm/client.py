@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any, Dict, Iterator, Optional, Type, TypeVar
+from typing import Any, Dict, Iterator, Optional, Tuple, Type, TypeVar
 
 from pydantic import BaseModel
 
@@ -88,8 +88,12 @@ def _check_available() -> None:
         raise LLMError(f"LLM 暫時停用：{_state['last_error']}")
 
 
-def call_json(prompt: str, schema: Type[T], timeout: int = 20, temperature: float = 0.3) -> T:
-    """要求 JSON 結構化輸出並以 pydantic 驗證。失敗重試 1 次，仍失敗拋出 LLMError。"""
+def call_json(prompt: str, schema: Type[T], timeout: int = 20, temperature: float = 0.3,
+              file: Optional[Tuple[bytes, str]] = None) -> T:
+    """要求 JSON 結構化輸出並以 pydantic 驗證。失敗重試 1 次，仍失敗拋出 LLMError。
+
+    file：選填 (檔案內容, MIME 類型)，例如上傳的 PDF 財報，會與 prompt 一起送出。
+    """
     _check_available()
     from google.genai import types
 
@@ -103,7 +107,10 @@ def call_json(prompt: str, schema: Type[T], timeout: int = 20, temperature: floa
     last_exc: Optional[Exception] = None
     for attempt in range(2):
         try:
-            resp = _client().models.generate_content(model=settings()["model"], contents=prompt, config=config)
+            contents: Any = prompt
+            if file is not None:
+                contents = [types.Part.from_bytes(data=file[0], mime_type=file[1]), prompt]
+            resp = _client().models.generate_content(model=settings()["model"], contents=contents, config=config)
             parsed = resp.parsed
             if isinstance(parsed, schema):
                 return parsed

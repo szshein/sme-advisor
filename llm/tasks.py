@@ -461,3 +461,39 @@ def lead_summary(result: Dict[str, Any], booking_type: str, products: Dict[str, 
     return _run(f"lead:{booking_type}", memo, _key(report_summary(result), booking_type), persona_id, demo_mode,
                 lambda: raw_lead_summary(result, booking_type), lambda raw: post_lead_summary(result, raw),
                 lambda: fallback_lead_summary(result, booking_type, products))
+
+
+# ---------------------------------------------------------------------------
+# 財報 PDF／圖片讀取：AI 只讀數字，單位換算與比率由程式計算，且必須由使用者確認
+# ---------------------------------------------------------------------------
+_FS_UNITS = {"千元": 1_000, "仟元": 1_000, "萬元": 10_000, "百萬元": 1_000_000, "元": 1}
+
+
+def read_financials_file(data: bytes, mime: str) -> Dict[str, Any]:
+    """回傳與 content.financials.parse_table 相同結構的結果；AI 無法使用時拋出例外，由畫面請使用者改用 Excel 範本。"""
+    from content.financials import FIELD_LABELS
+    from llm.schemas import FinancialsOut
+    raw = call_json(prompts.financials_prompt(FIELD_LABELS), FinancialsOut, timeout=60, temperature=0.0,
+                    file=(data, mime)).model_dump()
+    unit_text = raw.get("unit") or "元"
+    unit = next((m for u, m in sorted(_FS_UNITS.items(), key=lambda x: -len(x[0])) if u in unit_text), 1)
+    months = raw.get("period_months") or 12
+    months = months if 1 <= months <= 12 else 12
+    values: Dict[str, float] = {}
+    found: List[Dict[str, Any]] = []
+    for item in raw.get("items", []):
+        fid = item.get("field")
+        if fid not in FIELD_LABELS or fid in values:
+            continue
+        try:
+            v = float(item["value"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        values[fid] = v * unit
+        found.append({"field": fid, "label": item.get("source_text", ""), "raw": v})
+    if not values:
+        raise ValueError("AI 沒有在檔案中讀到可辨識的科目")
+    notes = ["數字由 AI 從檔案讀取，請逐項核對後再帶入。"]
+    if unit != 1:
+        notes.append(f"報表金額單位為「{unit_text}」，已換算成元。")
+    return {"values": values, "unit": float(unit), "months": months, "found": found, "notes": notes}

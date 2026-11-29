@@ -76,6 +76,18 @@ class ReportOut(BaseModel):            # 6.5 白話報告
     product_reasons: List[ProductReason]
 
 
+class FinancialItem(BaseModel):
+    field: str
+    value: float
+    source_text: str
+
+
+class FinancialsOut(BaseModel):        # 財報 PDF 讀取（只讀數字，不計算）
+    unit: str
+    period_months: int
+    items: List[FinancialItem]
+
+
 class LeadSummaryOut(BaseModel):       # 6.6 理專客戶摘要（第 3 輪使用）
     summary: str
     key_needs: List[str]

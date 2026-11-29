@@ -137,6 +137,21 @@ def report_prompt(summary: Dict[str, Any], literacy: str, products: List[Dict[st
 {_j(summary)}"""
 
 
+# 財報讀取（PDF／圖片）--------------------------------------------------------
+def financials_prompt(fields: Dict[str, str]) -> str:
+    return f"""這是一份中小企業的財務報表（損益表與資產負債表）。請**只讀出**下列科目的數字，不要做任何計算。
+
+規則：
+- field 只能是下列 id 之一；報表上找不到的科目就不要輸出，不可推估。
+- value 照報表上「本期」（最近一期）那一欄的數字填寫，不換算單位；括號代表負數，請填負號。
+- unit 填報表標示的金額單位：「元」「千元」或「萬元」；沒有標示就填「元」。
+- period_months 填這份損益表涵蓋幾個月（全年為 12）；看不出來就填 12。
+- source_text 填你在報表上看到的那一行原文（科目名稱與數字）。
+
+可讀取的科目（id：名稱）：
+{_j(fields)}"""
+
+
 # 6.6 理專客戶摘要（第 3 輪使用）----------------------------------------------
 def lead_summary_prompt(company: Dict[str, Any], summary: Dict[str, Any], booking_type: str,
                         product_ids: List[str]) -> str:
