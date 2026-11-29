@@ -8,7 +8,12 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from content.financials import TEMPLATE_CSV, derive, match_field, parse_amount, parse_table  # noqa: E402
+from content.financials import derive, match_field, number_in_text, parse_amount, parse_table, table_text  # noqa: E402
+
+TEMPLATE_CSV = (
+    "項目,金額\n單位,元\n期間（月）,12\n營業收入,40000000\n營業成本,30000000\n營業費用,6500000\n"
+    "利息費用,90000\n本期淨利,2800000\n現金及約當現金,6000000\n短期借款,0\n長期借款,3000000\n"
+)
 from llm import tasks  # noqa: E402
 from llm.schemas import FinancialsOut  # noqa: E402
 
@@ -104,3 +109,45 @@ def test_ai_reading_is_post_processed_by_program(monkeypatch):
     r = tasks.read_financials_file(b"%PDF-fake", "application/pdf")
     assert r["values"] == {"revenue": 40_000_000, "cogs": 30_000_000}   # 單位由程式換算；未知與重複欄位剔除
     assert derive(r["values"])["ratios"]["gross_margin"] == pytest.approx(0.25)
+
+
+# ---------------------------------------------------------------------------
+# 任何格式都交給 AI 試讀：試算表會轉成文字，AI 讀出的數字必須出現在原表格
+# ---------------------------------------------------------------------------
+SHEET = "公司損益表\n單位：新台幣千元\n會計科目,本期\n銷貨收入淨額,\"40,000\"\n銷貨成本,\"(30,000)\"\n本期淨利,\"2,800\"\n"
+
+
+def test_table_text_and_number_check():
+    t = table_text("fs.csv", SHEET.encode("utf-8"))
+    assert "銷貨收入淨額 | 40,000" in t
+    assert number_in_text(40000, t) and number_in_text(-30000, t) and number_in_text(2800, t)
+    assert not number_in_text(4000, t)        # 不能只因為是 40000 的一部分就算符合
+    assert not number_in_text(12345, t)
+
+
+def test_spreadsheet_goes_to_ai_and_made_up_numbers_are_dropped(monkeypatch):
+    seen = {}
+
+    def fake(prompt, schema, **kw):
+        seen["prompt"], seen["file"] = prompt, kw.get("file")
+        return FinancialsOut(unit="元", period_months=12, items=[      # AI 單位講錯，表格寫千元
+            {"field": "revenue", "value": 40000, "source_text": "銷貨收入淨額 40,000"},
+            {"field": "cogs", "value": -30000, "source_text": "銷貨成本 (30,000)"},
+            {"field": "net_income", "value": 9999, "source_text": "編造的數字"},
+        ])
+    monkeypatch.setattr(tasks, "call_json", fake)
+    r = tasks.read_financials_file(SHEET.encode("utf-8"), "text/csv", "fs.csv")
+    assert seen["file"] is None and "銷貨收入淨額" in seen["prompt"]          # 以文字送出，不送檔案
+    assert r["values"] == {"revenue": 40_000_000, "cogs": -30_000_000}      # 表格單位為準；編造的淨利被剔除
+    assert derive(r["values"])["ratios"]["gross_margin"] == pytest.approx(0.25)
+
+
+def test_pdf_is_sent_as_file(monkeypatch):
+    seen = {}
+
+    def fake(prompt, schema, **kw):
+        seen["file"] = kw.get("file")
+        return FinancialsOut(unit="元", period_months=12, items=[{"field": "revenue", "value": 1000000, "source_text": "x"}])
+    monkeypatch.setattr(tasks, "call_json", fake)
+    tasks.read_financials_file(b"%PDF", "application/pdf", "fs.pdf")
+    assert seen["file"] == (b"%PDF", "application/pdf")
