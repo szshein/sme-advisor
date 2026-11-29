@@ -1,5 +1,5 @@
 {
-  "_說明": "三個 demo 案例的完整輸入（皆為虛構）。company 對應 Step 1、answers 對應 Step 3（來源皆視為使用者輸入）。百分比以小數表示。 account_id 代表此案例為強化版（已授權帶入 mock_accounts.json 中的虛構帳戶）。",
+  "_說明": "三個 demo 案例的完整輸入（皆為虛構）。company 對應 Step 1、answers 對應 Step 3（來源皆視為使用者輸入）。百分比以小數表示。三個案例都是華南客戶，account_id 對應 mock_accounts.json 的展示帳號（登入後資料自動帶入）。",
   "personas": [
     {
       "id": "precision_machinery",
@@ -38,7 +38,7 @@
     {
       "id": "design_studio",
       "label": "設計工作室：增聘 1 名設計師",
-      "is_customer": false,
+      "is_customer": true,
       "literacy_level": "完全不懂",
       "category": "增聘人員",
       "company": {
@@ -52,7 +52,7 @@
         "monthly_fixed_cost": 120000,
         "has_loan": false,
         "loan_principal": 0,
-        "loan_rate": 0.0,
+        "loan_rate": 0.03,
         "loan_monthly_payment": 0,
         "cash": 800000
       },
@@ -63,12 +63,13 @@
         "ramp_months": 3,
         "gross_margin": 0.55
       },
-      "free_text": "案子越來越多，常常要推掉客戶。"
+      "free_text": "案子越來越多，常常要推掉客戶。",
+      "account_id": "MOCK-002"
     },
     {
       "id": "noodle_shop",
       "label": "小吃店：旺季備料週轉",
-      "is_customer": false,
+      "is_customer": true,
       "literacy_level": "熟悉",
       "category": "長短期融資",
       "company": {
@@ -82,7 +83,7 @@
         "monthly_fixed_cost": 700000,
         "has_loan": false,
         "loan_principal": 0,
-        "loan_rate": 0.0,
+        "loan_rate": 0.03,
         "loan_monthly_payment": 0,
         "cash": 2500000
       },
@@ -94,7 +95,8 @@
         "gross_margin": 0.6,
         "rate": 0.03
       },
-      "free_text": "年底尾牙、過年是旺季，要先備料。"
+      "free_text": "年底尾牙、過年是旺季，要先備料。",
+      "account_id": "MOCK-003"
     }
   ]
 }

@@ -1,10 +1,16 @@
 {
-  "_說明": "強化版（模擬企業網銀登入）使用的虛構帳戶資料，不對應任何真實客戶。金額單位：新台幣元。employees 來自薪轉人數、annual_inflow 為近 12 個月入帳合計（用來推估年營收）。",
+  "_說明": "展示版企業網銀登入用的虛構帳戶資料，不對應任何真實客戶或真實帳號。金額單位：新台幣元。username／password 是公開的展示帳密（畫面上也會列出），只能登入這三個虛構帳戶。employees 來自薪轉人數、annual_inflow 為近 12 個月入帳合計（用來推估年營收）。",
   "accounts": [
     {
       "account_id": "MOCK-001",
+      "username": "demo-machine",
+      "password": "demo1234",
       "company_name": "精準機械股份有限公司",
       "industry": "金屬製品／機械零件製造",
+      "company_type": "製造工廠",
+      "employees": 15,
+      "years_operating": 12,
+      "annual_inflow": 40000000,
       "monthly_avg_expense": 1500000,
       "cash": 6000000,
       "existing_loan": {
@@ -26,36 +32,65 @@
         5930000,
         6000000
       ],
-      "company_type": "製造工廠",
-      "employees": 15,
-      "years_operating": 12,
-      "annual_inflow": 40000000
+      "demo_label": "精準機械"
     },
     {
       "account_id": "MOCK-002",
-      "company_name": "晨光食品有限公司",
-      "industry": "食品製造",
-      "monthly_avg_expense": 800000,
-      "cash": 3200000,
+      "username": "demo-studio",
+      "password": "demo1234",
+      "company_name": "小日子品牌設計工作室",
+      "industry": "設計與行銷服務",
+      "company_type": "一人公司",
+      "employees": 1,
+      "years_operating": 4,
+      "annual_inflow": 3000000,
+      "monthly_avg_expense": 120000,
+      "cash": 800000,
       "existing_loan": null,
       "balance_12m": [
-        2600000,
-        2550000,
-        2700000,
-        2820000,
-        2760000,
-        2900000,
-        3050000,
-        2980000,
-        3100000,
-        3020000,
-        3150000,
-        3200000
+        610000,
+        655000,
+        640000,
+        690000,
+        705000,
+        680000,
+        730000,
+        745000,
+        760000,
+        740000,
+        785000,
+        800000
       ],
-      "company_type": "製造工廠",
-      "employees": 22,
-      "years_operating": 9,
-      "annual_inflow": 25200000
+      "demo_label": "小日子設計工作室"
+    },
+    {
+      "account_id": "MOCK-003",
+      "username": "demo-noodle",
+      "password": "demo1234",
+      "company_name": "阿明古早味小吃（兩家分店）",
+      "industry": "餐飲",
+      "company_type": "小型企業（10 人以下）",
+      "employees": 9,
+      "years_operating": 8,
+      "annual_inflow": 18000000,
+      "monthly_avg_expense": 700000,
+      "cash": 2500000,
+      "existing_loan": null,
+      "balance_12m": [
+        2050000,
+        2200000,
+        2380000,
+        2150000,
+        2020000,
+        1980000,
+        2100000,
+        2260000,
+        2190000,
+        2310000,
+        2420000,
+        2500000
+      ],
+      "demo_label": "阿明古早味小吃"
     }
   ]
 }
