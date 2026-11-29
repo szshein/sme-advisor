@@ -1,0 +1,83 @@
+[
+  {
+    "id": "equipment_loan",
+    "name": "[待確認] 中小企業設備購置貸款",
+    "category": ["購買設備", "擴廠或新增產線"],
+    "summary": "購買機器設備、擴充產線的中長期資金。",
+    "fit_reason_template": "因為您要投入的設備可使用 {life} 年，搭配較長的還款期可降低每月壓力。",
+    "cta": "預約中小企業顧問",
+    "verified": false
+  },
+  {
+    "id": "credit_guarantee_loan",
+    "name": "[待確認] 信用保證專案貸款",
+    "category": ["購買設備", "擴廠或新增產線"],
+    "summary": "搭配信用保證機制，擔保品不足的中小企業也有機會取得資金。",
+    "fit_reason_template": "在保守情境下，您的償債能力（DSCR）約 {dscr_pess}，搭配信用保證可提高核貸機會、爭取較佳條件。",
+    "cta": "預約中小企業顧問",
+    "verified": false
+  },
+  {
+    "id": "short_term_working_capital",
+    "name": "[待確認] 短期週轉金",
+    "category": ["長短期融資", "貸款", "增聘人員"],
+    "summary": "因應備料、旺季、應收帳款等短期資金缺口。",
+    "fit_reason_template": "您的資金需求屬於短期週轉，用短期資金支應，旺季收款後即可還清，利息成本較低。",
+    "cta": "預約中小企業顧問",
+    "verified": false
+  },
+  {
+    "id": "mid_long_term_loan",
+    "name": "[待確認] 中長期營運資金貸款",
+    "category": ["長短期融資", "貸款"],
+    "summary": "以 3–7 年攤還的營運資金，讓每月還款更平穩。",
+    "fit_reason_template": "拉長到 {years} 年攤還，每月還款約 {payment}，對日常現金的壓力較小。",
+    "cta": "預約中小企業顧問",
+    "verified": false
+  },
+  {
+    "id": "payroll_service",
+    "name": "[待確認] 薪資轉帳服務",
+    "category": ["增聘人員"],
+    "summary": "員工薪資一次撥付，作業更省時。",
+    "fit_reason_template": "增聘後每月薪資支出約 {monthly_cost}，透過薪轉可簡化發薪作業，也讓員工享有相關優惠。",
+    "cta": "預約開戶／薪轉洽談",
+    "verified": false
+  },
+  {
+    "id": "corporate_account",
+    "name": "[待確認] 企業開戶",
+    "category": ["*"],
+    "summary": "建立企業往來帳戶，是申請貸款與各項服務的第一步。",
+    "fit_reason_template": "您目前還不是華南客戶，先開立企業帳戶，後續申請貸款與各項服務會更順暢。",
+    "cta": "預約開戶／薪轉洽談",
+    "verified": false
+  },
+  {
+    "id": "digital_banking",
+    "name": "[待確認] 數位企業網銀",
+    "category": ["*"],
+    "summary": "線上查詢、轉帳與對帳，掌握每日現金水位。",
+    "fit_reason_template": "線上隨時掌握現金水位，搭配本報告的安全水位提醒更即時。",
+    "cta": "預約開戶／薪轉洽談",
+    "verified": false
+  },
+  {
+    "id": "wealth_advisory",
+    "name": "[待確認] 理財顧問諮詢",
+    "category": ["*"],
+    "summary": "閒置資金規劃與企業主個人理財諮詢。",
+    "fit_reason_template": "由專人協助規劃閒置資金，兼顧安全水位與資金效率。",
+    "cta": "預約理專或真人客服",
+    "verified": false
+  },
+  {
+    "id": "advisor_booking",
+    "name": "預約顧問／真人客服",
+    "category": ["*"],
+    "summary": "由中小企業顧問依本報告與您討論細節與實際條件。",
+    "fit_reason_template": "本報告是初步試算，實際利率、額度與條件，由顧問依您的狀況說明會最準確。",
+    "cta": "預約理專或真人客服",
+    "verified": true
+  }
+]

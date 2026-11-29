@@ -1,0 +1,100 @@
+{
+  "_說明": "三個 demo 案例的完整輸入（皆為虛構）。company 對應 Step 1、answers 對應 Step 3（來源皆視為使用者輸入）。百分比以小數表示。 account_id 代表此案例為強化版（已授權帶入 mock_accounts.json 中的虛構帳戶）。",
+  "personas": [
+    {
+      "id": "precision_machinery",
+      "label": "精準機械：購買五軸 CNC",
+      "is_customer": true,
+      "literacy_level": "略懂",
+      "category": "購買設備",
+      "company": {
+        "name": "精準機械股份有限公司",
+        "industry": "金屬製品／機械零件製造",
+        "company_type": "製造工廠",
+        "employees": 15,
+        "revenue_band": "3,000 萬–1 億",
+        "revenue_exact": 40000000,
+        "years_operating": 12,
+        "monthly_fixed_cost": 1500000,
+        "has_loan": true,
+        "loan_principal": 3000000,
+        "loan_rate": 0.03,
+        "loan_monthly_payment": 100000,
+        "cash": 6000000
+      },
+      "answers": {
+        "capex": 6000000,
+        "delta_revenue": 12000000,
+        "loan_amount": 4800000,
+        "loan_years": 5,
+        "gross_margin": 0.25,
+        "delta_fixed": 500000,
+        "life_years": 5,
+        "loan_rate": 0.035
+      },
+      "free_text": "已經有一家汽車零件客戶口頭承諾下單，旺季在下半年。",
+      "account_id": "MOCK-001"
+    },
+    {
+      "id": "design_studio",
+      "label": "設計工作室：增聘 1 名設計師",
+      "is_customer": false,
+      "literacy_level": "完全不懂",
+      "category": "增聘人員",
+      "company": {
+        "name": "小日子品牌設計工作室",
+        "industry": "設計與行銷服務",
+        "company_type": "一人公司",
+        "employees": 1,
+        "revenue_band": "500 萬以下",
+        "revenue_exact": 3000000,
+        "years_operating": 4,
+        "monthly_fixed_cost": 120000,
+        "has_loan": false,
+        "loan_principal": 0,
+        "loan_rate": 0.0,
+        "loan_monthly_payment": 0,
+        "cash": 800000
+      },
+      "answers": {
+        "headcount": 1,
+        "monthly_salary": 42000,
+        "revenue_per_person": 100000,
+        "ramp_months": 3,
+        "gross_margin": 0.55
+      },
+      "free_text": "案子越來越多，常常要推掉客戶。"
+    },
+    {
+      "id": "noodle_shop",
+      "label": "小吃店：旺季備料週轉",
+      "is_customer": false,
+      "literacy_level": "熟悉",
+      "category": "長短期融資",
+      "company": {
+        "name": "阿明古早味小吃（兩家分店）",
+        "industry": "餐飲",
+        "company_type": "小型企業（10 人以下）",
+        "employees": 9,
+        "revenue_band": "500 萬–3,000 萬",
+        "revenue_exact": 18000000,
+        "years_operating": 8,
+        "monthly_fixed_cost": 700000,
+        "has_loan": false,
+        "loan_principal": 0,
+        "loan_rate": 0.0,
+        "loan_monthly_payment": 0,
+        "cash": 2500000
+      },
+      "answers": {
+        "amount": 2000000,
+        "purpose": "週轉",
+        "years": 1,
+        "delta_revenue": 2000000,
+        "gross_margin": 0.6,
+        "rate": 0.03
+      },
+      "free_text": "年底尾牙、過年是旺季，要先備料。"
+    }
+  ]
+}

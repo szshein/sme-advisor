@@ -1,0 +1,13 @@
+{
+  "_說明": "產業參考值（佔位）。以下數值為團隊估計的示意數據，將以財政部「營利事業各業擴大書審純益率／同業利潤標準」等公開資料更新。gross_margin＝毛利率、net_margin＝淨利率、revenue_growth_ref＝產業參考年成長率，皆為小數（0.25 代表 25%）。更新後請把 source 改成資料來源名稱。",
+  "industries": {
+    "金屬製品／機械零件製造": {"gross_margin": 0.25, "net_margin": 0.07, "revenue_growth_ref": 0.04, "source": "placeholder_待更新"},
+    "電子零組件":             {"gross_margin": 0.22, "net_margin": 0.06, "revenue_growth_ref": 0.06, "source": "placeholder_待更新"},
+    "食品製造":               {"gross_margin": 0.30, "net_margin": 0.06, "revenue_growth_ref": 0.03, "source": "placeholder_待更新"},
+    "批發貿易":               {"gross_margin": 0.18, "net_margin": 0.04, "revenue_growth_ref": 0.03, "source": "placeholder_待更新"},
+    "零售":                   {"gross_margin": 0.30, "net_margin": 0.05, "revenue_growth_ref": 0.03, "source": "placeholder_待更新"},
+    "餐飲":                   {"gross_margin": 0.60, "net_margin": 0.08, "revenue_growth_ref": 0.05, "source": "placeholder_待更新"},
+    "資訊軟體服務":           {"gross_margin": 0.50, "net_margin": 0.12, "revenue_growth_ref": 0.08, "source": "placeholder_待更新"},
+    "設計與行銷服務":         {"gross_margin": 0.55, "net_margin": 0.15, "revenue_growth_ref": 0.05, "source": "placeholder_待更新"}
+  }
+}
