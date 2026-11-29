@@ -21,7 +21,9 @@ html, body, [class*="css"], .stMarkdown, .stButton button, input, textarea, sele
 }
 
 /* 隱藏 Streamlit 預設選單與頁尾 */
-#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] { display: none !important; }
+/* 只隱藏選單與部署按鈕；不可隱藏整個 stToolbar，側欄的「展開」按鈕在裡面 */
+#MainMenu, footer, [data-testid="stMainMenu"], [data-testid="stAppDeployButton"], [data-testid="stDecoration"],
+[data-testid="stStatusWidget"] { display: none !important; }
 
 .stApp { background: var(--page); }
 .block-container { max-width: 1080px; padding-top: 1.6rem; padding-bottom: 4rem; }
