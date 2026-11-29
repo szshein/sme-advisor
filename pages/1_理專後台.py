@@ -1,10 +1,12 @@
 """理專／客服後台：檢視預約名單與 AI 客戶摘要，每 5 秒自動更新。
 
 開啟方式：網址加上 /advisor（例如 http://localhost:8501/advisor）。
+需要密碼：在 Secrets 設定 ADVISOR_PASSWORD；沒有設定時後台一律不開放（名單含聯絡人個資）。
 注意：Streamlit Community Cloud 重新部署或休眠後，名單會清空（demo 可接受）。
 """
 from __future__ import annotations
 
+import hmac
 from datetime import datetime
 from typing import Any, Dict, List
 
@@ -12,6 +14,7 @@ import streamlit as st
 
 from content.formatting import fmt_money
 from content.leads_store import BOOKING_TYPES, clear_leads, load_leads
+from llm.client import secret
 from ui import components as ui
 
 PRIORITY_LABEL = {"high": "高潛力", "medium": "中潛力", "low": "低潛力"}
@@ -20,6 +23,29 @@ NEW_SECONDS = 120  # 幾秒內的新進件標示 NEW
 
 st.markdown("<div class='hero'><h1>📋 理專後台｜中小企業預約名單</h1>"
             "<p>客戶送出預約後即時進件，附上 AI 客戶摘要與建議開場話術。</p></div>", unsafe_allow_html=True)
+
+
+def require_login() -> None:
+    """後台含聯絡人姓名與電話，必須輸入密碼才能檢視。登入狀態只保留在這個瀏覽器分頁。"""
+    if st.session_state.get("advisor_ok"):
+        return
+    password = secret("ADVISOR_PASSWORD")
+    if not password:
+        st.warning("後台尚未設定密碼，暫不開放。請在 Secrets 加上一行：ADVISOR_PASSWORD = \"自訂密碼\"")
+        st.stop()
+    with st.form("advisor_login", border=True):
+        st.markdown("#### 🔒 請輸入後台密碼")
+        typed = st.text_input("密碼", type="password")
+        ok = st.form_submit_button("登入", type="primary")
+    if ok:
+        if hmac.compare_digest(typed.encode("utf-8"), password.encode("utf-8")):
+            st.session_state.advisor_ok = True
+            st.rerun()
+        st.error("密碼不正確。")
+    st.stop()
+
+
+require_login()
 
 f1, f2, _ = st.columns([1.2, 1, 2])
 f1.selectbox("預約類型", ["全部"] + BOOKING_TYPES, key="adv_type")
@@ -94,6 +120,9 @@ def board() -> None:
 board()
 
 with st.expander("管理"):
+    if st.button("登出後台"):
+        st.session_state.advisor_ok = False
+        st.rerun()
     st.caption("清除所有預約（展示用）。此動作無法復原。")
     if st.session_state.get("confirm_clear"):
         c1, c2, _ = st.columns([1, 1, 3])
