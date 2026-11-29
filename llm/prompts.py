@@ -138,8 +138,10 @@ def report_prompt(summary: Dict[str, Any], literacy: str, products: List[Dict[st
 
 
 # 財報讀取（PDF／圖片）--------------------------------------------------------
-def financials_prompt(fields: Dict[str, str]) -> str:
-    return f"""這是一份中小企業的財務報表（損益表與資產負債表）。請**只讀出**下列科目的數字，不要做任何計算。
+def financials_prompt(fields: Dict[str, str], table: str = "") -> str:
+    source = (f"下面是一份中小企業財務報表的表格內容（每列以「|」分隔欄位）：\n\n{table}\n\n" if table
+              else "這是一份中小企業的財務報表（損益表與資產負債表）。")
+    return f"""{source}請**只讀出**下列科目的數字，不要做任何計算。科目名稱可能和下面寫的不完全一樣（例如「銷貨收入」就是營業收入），請依會計意義對應。
 
 規則：
 - field 只能是下列 id 之一；報表上找不到的科目就不要輸出，不可推估。

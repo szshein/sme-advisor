@@ -469,13 +469,23 @@ def lead_summary(result: Dict[str, Any], booking_type: str, products: Dict[str, 
 _FS_UNITS = {"千元": 1_000, "仟元": 1_000, "萬元": 10_000, "百萬元": 1_000_000, "元": 1}
 
 
-def read_financials_file(data: bytes, mime: str) -> Dict[str, Any]:
-    """回傳與 content.financials.parse_table 相同結構的結果；AI 無法使用時拋出例外，由畫面請使用者改用 Excel 範本。"""
-    from content.financials import FIELD_LABELS
+def read_financials_file(data: bytes, mime: str, name: str = "") -> Dict[str, Any]:
+    """任何格式的財報都交給 AI 試讀。回傳與 content.financials.parse_table 相同結構的結果。
+
+    - PDF、照片：檔案直接交給 AI。
+    - Excel／CSV：程式先轉成文字表格再交給 AI，AI 讀出的數字必須出現在表格中，否則剔除。
+    AI 無法使用時拋出例外，由畫面決定備援方式。
+    """
+    from content.financials import FIELD_LABELS, is_spreadsheet, number_in_text, table_text
     from llm.schemas import FinancialsOut
-    raw = call_json(prompts.financials_prompt(FIELD_LABELS), FinancialsOut, timeout=60, temperature=0.0,
-                    file=(data, mime)).model_dump()
+    table = table_text(name, data) if is_spreadsheet(name) else ""
+    prompt = prompts.financials_prompt(FIELD_LABELS, table)
+    raw = call_json(prompt, FinancialsOut, timeout=60, temperature=0.0,
+                    file=None if table else (data, mime)).model_dump()
     unit_text = raw.get("unit") or "元"
+    sheet_unit = re.search(r"單位[^\n|]{0,12}?(百萬元|千元|仟元|萬元)", table) if table else None
+    if sheet_unit:  # 試算表上明寫單位時，以表格為準
+        unit_text = sheet_unit.group(1)
     unit = next((m for u, m in sorted(_FS_UNITS.items(), key=lambda x: -len(x[0])) if u in unit_text), 1)
     months = raw.get("period_months") or 12
     months = months if 1 <= months <= 12 else 12
@@ -489,6 +499,8 @@ def read_financials_file(data: bytes, mime: str) -> Dict[str, Any]:
             v = float(item["value"])
         except (TypeError, ValueError, KeyError):
             continue
+        if table and not number_in_text(v, table):
+            continue  # 試算表：AI 讀出的數字必須真的出現在原表格
         values[fid] = v * unit
         found.append({"field": fid, "label": item.get("source_text", ""), "raw": v})
     if not values:
