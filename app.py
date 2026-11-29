@@ -28,7 +28,6 @@ from engine.builder import analyze, complete_assumptions
 from llm import client as llm_client
 from llm import tasks as llm
 from llm.demo import match_persona
-from engine.products import load_products
 from models.schemas import (
     CATEGORIES, COMPANY_TYPES, REVENUE_BANDS, AssumptionItem, Assumptions, CompanyProfile, IndustryRef,
 )
@@ -57,26 +56,30 @@ ui.load_css()
 # 資料載入
 # ---------------------------------------------------------------------------
 @st.cache_data
+def _read_json(name: str, mtime: float) -> Any:
+    """讀取 data/ 底下的 JSON。檔案修改時間是快取鍵的一部分：檔案一更新（例如從 GitHub 上傳新版），就會重新讀取。"""
+    with open(DATA / name, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def data_json(name: str) -> Any:
+    return _read_json(name, (DATA / name).stat().st_mtime)
+
+
 def load_industries() -> Dict[str, Dict[str, Any]]:
-    with open(DATA / "industry_defaults.json", encoding="utf-8") as f:
-        return json.load(f)["industries"]
+    return data_json("industry_defaults.json")["industries"]
 
 
-@st.cache_data
 def load_personas() -> List[Dict[str, Any]]:
-    with open(DATA / "demo_personas.json", encoding="utf-8") as f:
-        return json.load(f)["personas"]
+    return data_json("demo_personas.json")["personas"]
 
 
-@st.cache_data
 def products_map() -> Dict[str, Dict[str, Any]]:
-    return load_products()
+    return {p["id"]: p for p in data_json("hnb_products.json")}
 
 
-@st.cache_data
 def load_accounts() -> Dict[str, Dict[str, Any]]:
-    with open(DATA / "mock_accounts.json", encoding="utf-8") as f:
-        return {a["account_id"]: a for a in json.load(f)["accounts"]}
+    return {a["account_id"]: a for a in data_json("mock_accounts.json")["accounts"]}
 
 
 INDUSTRIES = load_industries()
