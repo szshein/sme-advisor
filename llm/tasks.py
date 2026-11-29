@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from content.classify import classify_keywords
@@ -28,11 +29,14 @@ from llm.verify import build_allowed, text_ok, unverified_numbers  # noqa: F401
 from models.schemas import CATEGORIES
 
 Result = Tuple[Any, str]
-_errors: List[str] = []  # 最近的失敗原因（側邊欄除錯用）
+_errors: List[Tuple[float, str]] = []  # (時間, 失敗原因)，側邊欄除錯用
+ERROR_TTL = 300  # 只顯示最近 5 分鐘內的錯誤
 
 
 def recent_errors() -> List[str]:
-    return list(_errors[-5:])
+    """最近 5 分鐘內的失敗原因；AI 呼叫成功後會清空，避免顯示設定金鑰前的舊錯誤。"""
+    now = time.time()
+    return [msg for t, msg in _errors[-5:] if now - t < ERROR_TTL]
 
 
 def _key(*parts: Any) -> str:
@@ -58,9 +62,11 @@ def _run(task: str, memo: Optional[Dict[str, Any]], key: str, persona_id: Option
     for source, fn in attempts:
         try:
             out = (post_fn(fn()), source)
+            if source == "llm":
+                _errors.clear()  # AI 正常運作，舊的錯誤紀錄已無意義
             break
         except Exception as exc:
-            _errors.append(f"{task}/{source}: {type(exc).__name__}: {str(exc)[:160]}")
+            _errors.append((time.time(), f"{task}/{source}: {type(exc).__name__}: {str(exc)[:160]}"))
     if out is None:
         out = (fallback_fn(), "fallback")
     if memo is not None:
