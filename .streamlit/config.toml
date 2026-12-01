@@ -1,12 +1,32 @@
+# 華南 中小企業 AI 財務決策助理 — Streamlit 原生主題（Design System 第 1 層）
+# 色彩取自華南官網實測值（2026-12-01），說明見 docs/DESIGN_SYSTEM.md
 [theme]
 base = "light"
-primaryColor = "#0d5c4a"
-backgroundColor = "#f6f8f7"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#191919"
+primaryColor = "#B3000E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F6F8"
+textColor = "#212529"
+font = "Noto Sans TC:https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Noto Sans TC:https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap, sans-serif"
+baseFontSize = 16
+baseRadius = "12px"
+buttonRadius = "999px"
+borderColor = "#CED4DA"
+showWidgetBorder = true
+showSidebarBorder = false
+linkColor = "#B3000E"
+redColor = "#B42318"
+greenColor = "#18794E"
+orangeColor = "#A15C00"
+yellowColor = "#A15C00"
+blueColor = "#245DA8"
+violetColor = "#6355A5"
+grayColor = "#6C757D"
+chartCategoricalColors = ["#42515B", "#18794E", "#B42318", "#B69A60", "#9AA5AE"]
 
 [client]
 toolbarMode = "minimal"
+showSidebarNavigation = false
 
 [browser]
 gatherUsageStats = false

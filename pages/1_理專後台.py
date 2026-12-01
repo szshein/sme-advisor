@@ -21,8 +21,9 @@ PRIORITY_LABEL = {"high": "高潛力", "medium": "中潛力", "low": "低潛力"
 SOURCE_LABEL = {"llm": "AI 摘要", "cache": "AI 摘要", "fallback": "系統摘要"}
 NEW_SECONDS = 120  # 幾秒內的新進件標示 NEW
 
-st.markdown("<div class='hero'><h1>📋 理專後台｜中小企業預約名單</h1>"
-            "<p>客戶送出預約後即時進件，附上 AI 客戶摘要與建議開場話術。</p></div>", unsafe_allow_html=True)
+ui.page_width("wide")
+ui.site_top("中小企業預約名單", crumbs=["理專後台", "預約名單"], subtitle="理專後台｜內部展示用")
+st.caption("客戶送出預約後即時進件，附上 AI 客戶摘要與建議開場話術。")
 
 
 def require_login() -> None:
@@ -75,6 +76,7 @@ def lead_card(lead: Dict[str, Any]) -> str:
     metrics = "".join(f"<div><b>{e(m['name'])}</b>{e(m['value'])}</div>" for m in lead.get("key_metrics", []))
     products = "、".join(lead.get("products", [])) or "—"
     prio = lead.get("priority", "low")
+    prio = prio if prio in PRIORITY_LABEL else "low"  # 放進 class 屬性前先比對白名單
     return (
         f"<div class='lead{' is-new' if new else ''}'>"
         f"<div class='top'><div><span class='co'>{e(c.get('name') or '（未填公司名稱）')}</span>"
@@ -141,3 +143,6 @@ with st.expander("管理"):
     elif st.button("清除全部預約"):
         st.session_state.confirm_clear = True
         st.rerun()
+
+st.markdown("<div style='height:48px'></div>", unsafe_allow_html=True)
+ui.site_footer()
