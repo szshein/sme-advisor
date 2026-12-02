@@ -25,6 +25,7 @@ from content.leads_store import BOOKING_TYPES, TIME_SLOTS, add_lead, deal_amount
 from content.report_export import to_html, to_markdown
 from content.report_templates import FORMULAS
 from engine.acquisition import acquisition_comparison
+from engine import targets
 from engine.capacity import (
     HEALTH_LABELS, affordable_payment, applicable_metrics, borrowing_capacity, capacity_assessment, financial_health,
     health_light,
@@ -782,7 +783,7 @@ def _widget(f: Dict[str, Any], key: str, current: Any, label: str, help_text: Op
     if t == "money":
         lo = 0 if f.get("allow_negative") is not True else -10**13
         lo = int(f["min"]) if f.get("required") and "min" in f else lo
-        v = st.number_input(label, min_value=lo, max_value=int(f.get("max", 10**13)), step=10_000, format="%d",
+        v = st.number_input(label, min_value=lo, max_value=int(f.get("max", 10**13)), step=int(f.get("step", 10_000)), format="%d",
                             key=bind(key, None if current is None else int(current)), help=help_text,
                             placeholder="請輸入金額（元）", disabled=disabled)
         if not disabled:
@@ -1058,7 +1059,11 @@ def step_financials() -> None:
         ss.extra[fid] = val
         (ss.unsure.add if uns else ss.unsure.discard)(fid)
 
-    asks = spec.step_fields(category, "ask", v)
+    asks_all = spec.step_fields(category, "ask", v)
+    # 營運指標：依產業別追問的經營資訊另外放一區（與 Excel 既有欄位同 id 時沿用其必填設定，不重複詢問）
+    ops_fields = targets.fields_for(company.industry) if targets.applies(category, company.industry) else []
+    ops_ids = {t["id"] for t in ops_fields}
+    asks = [f for f in asks_all if f["id"] not in ops_ids]
     triggers = {"financing_option"}  # 會決定其他題目要不要出現的選填題，放在必要區塊
     req_asks = [f for f in asks if f["requirement"] == spec.REQUIRED or f["id"] in triggers]
     opt_asks = [f for f in asks if f["requirement"] == spec.OPTIONAL and f["id"] not in triggers]
@@ -1091,6 +1096,16 @@ def step_financials() -> None:
         for f in req_asks:
             if f["id"] not in ("capex", "permanent_wc", "temporary_wc"):
                 ask_x(f)
+
+    # Section A2：營運指標（依產業別多問 2–3 項經營資訊，報告反推經營目標）
+    if ops_fields:
+        by_id = {f["id"]: f for f in asks_all}
+        with ui.panel("fin_ops", "營運指標：目前經營狀況", "chart",
+                      f"依{targets.GROUPS[targets.group_of(company.industry)]['name']}多問幾項經營資訊，"
+                      "報告會反推要打平需要達成的經營目標（例如每天要多幾位客人）。"):
+            for t in ops_fields:
+                base_f = by_id.get(t["id"]) or {"requirement": spec.OPTIONAL, "label": t["q"]}
+                ask_x({**base_f, **{k: val for k, val in t.items() if k != "role"}})
 
     # Section B：補充財務數據（預設收合）
     # 原本用 expander；題目內有「不會算？」說明（也是 expander），Streamlit 不允許巢狀，所以改用開關
@@ -1217,6 +1232,7 @@ def step4() -> None:
             st.write("④ 撰寫建議…")
             report, sources["report"] = llm.write_report(result, ss.literacy, products_map(), ss.llm_memo,
                                                          persona_id, demo)
+            result["targets"] = operational_targets(result)
             status.update(label="分析完成", state="complete")
         ss.result, ss.report, ss.streamed = result, report, False
         ss.persona_id, ss.bookings, ss.action = persona_id, {}, None
@@ -1242,6 +1258,76 @@ def fmt_assumption(qid: str, value: Any) -> str:
     if t == "select":
         return str(value)
     return f"{value:g} {q.get('unit', '')}" if isinstance(value, (int, float)) else str(value)
+
+
+def operational_targets(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """營運指標：依產業別的經營資訊，反推損益兩平需要達成的經營目標。"""
+    industry = result["company"]["industry"]
+    if not targets.applies(result["category"], industry):
+        return None
+    return targets.operational_targets(result["kind"], result["params"], industry,
+                                       targets.role_values(industry, st.session_state.extra))
+
+
+def _count(x: Optional[float]) -> str:
+    if x is None:
+        return "—"
+    return f"{x:,.0f}" if float(x).is_integer() else f"{x:,.1f}"
+
+
+def targets_panel(result: Dict[str, Any]) -> None:
+    """營運指標｜經營目標：最低門檻、與原本預期比較、不同經營策略下的損益兩平門檻。"""
+    t = result.get("targets")
+    if not t:
+        return
+    lb = t["labels"]
+    per = "每日" if lb["period"] == "day" else "每月"
+    ui.section("營運目標", f"以損益兩平為基礎，反推{per}至少要達成的經營表現（{t['group_name']}）。")
+    if t["status"] != "ok":
+        st.info(t["note"] + "（可回到「財務數據」頁的「營運指標」補充。）")
+        return
+    with st.container(border=True, key="targets_panel"):
+        u = lb["unit"]
+        cards = [(lb["new_label"], f"{_count(t['new_volume'])} {u}",
+                  f"{per}需多做 {fmt_money(t['breakeven'])} 營收才打平")]
+        if t["growth"] is not None:
+            cards.append((lb["growth_label"], fmt_pct(t["growth"]),
+                          f"目前{per} {_count(t['volume'])} {u}"))
+        if t["utilization"] is not None:
+            cards.append(("最低新增產能利用率", fmt_pct(t["utilization"]),
+                          f"新增產能{per} {_count(t['capacity'])} {u}"))
+        if t["new_customers"] is not None:
+            cards.append(("所需新增客戶數", f"{_count(t['new_customers'])} 位",
+                          f"假設由新客戶貢獻，每位每月下單 {t['frequency']:g} 次"))
+        cols = st.columns(len(cards))
+        for col, (name, value, note) in zip(cols, cards):
+            col.metric(name, value, help=note)
+            col.caption(note)
+
+        fz = t["feasibility"]
+        if t["expected_volume"] is not None:
+            st.markdown(
+                f"**和您原本的預期比較** {ui.light_badge(fz['light'])}<br>"
+                f"您預期{per}新增營收約 {ui.esc(fmt_money(t['expected']))}（約 {ui.esc(_count(round(t['expected_volume'], 1)))} {ui.esc(u)}），"
+                f"最低門檻是 {ui.esc(fmt_money(t['breakeven']))}（{ui.esc(_count(t['new_volume']))} {ui.esc(u)}）"
+                + (f"，預期約為門檻的 {t['ratio']:.1f} 倍。" if t["ratio"] is not None else "。")
+                + f"<br><span class='muted'>{ui.esc(fz['text'])}</span>", unsafe_allow_html=True)
+
+        st.markdown("**不同經營策略下的損益兩平門檻**")
+        rows = []
+        for sgy in t["strategies"]:
+            if sgy["id"] == "keep_volume":
+                need = f"{lb['price']}需提高至 {fmt_money(sgy['price'])}"
+            elif sgy["new_volume"] <= 0:
+                need = f"{lb['price']}調整後即可打平，不需新增{lb['volume']}"
+            else:
+                need = f"{per}需新增約 {_count(sgy['new_volume'])} {u}"
+            rows.append(f"<tr><td>{ui.esc(sgy['label'])}</td><td>{ui.esc(need)}</td></tr>")
+        st.markdown(f"<div style='overflow-x:auto'><table class='hn-table'><tr><th>經營策略</th><th>要達成的目標</th></tr>"
+                    f"{''.join(rows)}</table></div>", unsafe_allow_html=True)
+        days = f"每月營業 {t['days']:.0f} 天換算；" if t.get("days") else ""
+        st.caption(f"損益兩平營收依本次的新增成本與毛利率計算（{days}人數、筆數無條件進位）。"
+                   "調整單價時假設成本結構與毛利率不變；實際成效仍須考量市場接受度。")
 
 
 def whatif_panel(result: Dict[str, Any]) -> None:
@@ -1620,6 +1706,9 @@ def step5() -> None:
                 f"<th>長期貸款（{cmp['long']['years']:.0f} 年，{fmt_pct(cmp['long']['rate'])}） {rec if cmp['recommend'] == 'long' else ''}</th></tr>"
                 f"{body}</table><div class='muted' style='margin-top:10px'>{ui.esc(cmp['reason'])}</div></div>",
                 unsafe_allow_html=True)
+
+        # 營運目標（增聘、擴廠、購買設備）
+        targets_panel(result)
 
         # 3. 三情境比較
         ui.section("三情境比較", "樂觀、基準、悲觀三種假設下的結果。")
