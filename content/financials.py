@@ -25,6 +25,29 @@ FIELDS: Dict[str, Tuple[str, List[str], List[str], bool]] = {
     "cash": ("現金及約當現金", ["現金及約當現金", "現金及約當現金合計", "現金"], ["現金及約當現金"], False),
     "short_debt": ("短期借款", ["短期借款"], ["短期借款"], False),
     "long_debt": ("長期借款", ["長期借款", "長期借款合計"], ["長期借款"], False),
+    # 進階財務分析（L3）用的科目；只用完全相符，避免「累計折舊」「非流動資產」被誤判
+    "operating_income": ("營業利益", ["營業利益", "營業利益(損失)", "營業利益（損失）", "營業淨利", "營業淨利(淨損)",
+                                    "營業淨利（淨損）"], [], True),
+    "depreciation": ("折舊費用", ["折舊費用", "折舊", "折舊及攤銷", "折舊與攤銷", "折舊及攤銷費用"], [], True),
+    "receivables": ("應收帳款", ["應收帳款", "應收帳款淨額", "應收帳款－淨額", "應收票據及帳款"], [], False),
+    "inventory": ("存貨", ["存貨", "存貨淨額", "存貨合計"], [], False),
+    "payables": ("應付帳款", ["應付帳款", "應付票據及帳款"], [], False),
+    "prepaid": ("預付款項", ["預付款項", "預付費用", "預付款項合計"], [], False),
+    "current_assets": ("流動資產合計", ["流動資產合計", "流動資產總計", "流動資產"], [], False),
+    "current_liabilities": ("流動負債合計", ["流動負債合計", "流動負債總計", "流動負債"], [], False),
+    "total_assets": ("資產總計", ["資產總計", "資產總額", "資產合計"], [], False),
+    "total_liabilities": ("負債總計", ["負債總計", "負債總額", "負債合計"], [], False),
+    "total_equity": ("權益總計", ["權益總計", "權益總額", "權益合計", "股東權益合計", "股東權益總計"], [], False),
+}
+
+# 財報科目 → Excel field_id（進階財務分析與財務數據頁使用）
+SPEC_MAP: Dict[str, str] = {
+    "opex": "operating_expense", "operating_income": "operating_income", "depreciation": "depreciation",
+    "interest": "interest_expense", "net_income": "net_income", "short_debt": "short_term_debt",
+    "long_debt": "long_term_debt", "receivables": "accounts_receivable", "inventory": "inventory",
+    "payables": "accounts_payable", "prepaid": "prepaid_expenses", "current_assets": "current_assets",
+    "current_liabilities": "current_liabilities", "total_assets": "total_assets",
+    "total_liabilities": "total_liabilities", "total_equity": "total_equity",
 }
 FIELD_LABELS = {k: v[0] for k, v in FIELDS.items()}
 
@@ -164,7 +187,7 @@ def parse_table(name: str, data: bytes) -> Dict[str, Any]:
 def derive(values: Dict[str, float], months: int = 12) -> Dict[str, Any]:
     """由財報數字計算 Step 1 欄位與比率（程式計算，不經 AI）。回傳 {"fields", "ratios", "warnings"}。"""
     v = dict(values)
-    for cost in ("cogs", "opex", "interest"):  # 有些報表把成本費用寫成負數，一律取絕對值
+    for cost in ("cogs", "opex", "interest", "depreciation"):  # 有些報表把成本費用寫成負數，一律取絕對值
         if cost in v:
             v[cost] = abs(v[cost])
     warnings: List[str] = []
@@ -206,4 +229,5 @@ def derive(values: Dict[str, float], months: int = 12) -> Dict[str, Any]:
         if debt > 0:
             fields["loan_principal"] = round(debt)
             warnings.append("財報看不出每月還款金額，請在下方「每月還款」自行填寫。")
-    return {"fields": fields, "ratios": ratios, "warnings": warnings, "annualized": v}
+    spec = {SPEC_MAP[k]: round(x) for k, x in v.items() if k in SPEC_MAP}
+    return {"fields": fields, "ratios": ratios, "warnings": warnings, "annualized": v, "spec": spec}

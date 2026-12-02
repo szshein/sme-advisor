@@ -96,7 +96,13 @@
         "rate": 0.03
       },
       "free_text": "年底尾牙、過年是旺季，要先備料。",
-      "account_id": "MOCK-003"
+      "account_id": "MOCK-003",
+      "extra": {
+        "capex": 0,
+        "permanent_wc": 0,
+        "temporary_wc": 2000000,
+        "recovery_months": 6
+      }
     }
   ]
 }

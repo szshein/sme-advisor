@@ -39,7 +39,7 @@ def test_parse_amount(text, value):
 
 @pytest.mark.parametrize("label,field", [
     ("營業收入淨額", "revenue"), ("銷貨收入", "revenue"), ("營業成本", "cogs"), ("本期淨利（淨損）", "net_income"),
-    ("營業淨利", None), ("營業外收入及支出", None), ("現金及約當現金", "cash"), ("長期借款", "long_debt"),
+    ("營業淨利", "operating_income"), ("累計折舊", None), ("非流動資產合計", None), ("資產總計", "total_assets"), ("營業外收入及支出", None), ("現金及約當現金", "cash"), ("長期借款", "long_debt"),
 ])
 def test_match_field(label, field):
     assert match_field(label) == field
