@@ -1,5 +1,6 @@
 """畫面流程測試（Streamlit AppTest）：五步驟流程、必填檢查、不確定選項、推算欄位、報告區塊。"""
 import builtins
+import re
 import sys
 from pathlib import Path
 
@@ -52,8 +53,11 @@ def filled(category, answers, extra):
 
 def test_stepper_has_five_steps():
     at = run(2, "貸款")
-    bar = next(m.value for m in at.markdown if m.value.startswith('<div class="stepper">'))
-    labels = [x.split("</div>")[1] for x in bar.split('<div class="bar">')[1:]]
+    # UI/UX 改版：步驟條改為官網式選單列（ui.step_nav_html），每一步是 <div class="it …">
+    bar = next(m.value for m in at.markdown if 'class="hn-nav"' in m.value)
+    nav = bar.split('<nav class="hn-nav"', 1)[1].split("</nav>", 1)[0]
+    items = [x.split(">", 1)[1].split("</div>", 1)[0] for x in nav.split('<div class="it')[1:]]
+    labels = [re.sub(r"^\d+", "", re.sub(r"<[^>]+>", "", x)) for x in items]  # 去掉圖示／步驟編號
     assert labels == ["開始", "諮詢項目", "公司背景", "財務數據", "建議報告"]
 
 
