@@ -30,7 +30,7 @@ from engine.capacity import (
     health_light,
 )
 from engine.common import DEFAULTS, existing_operating_cash_flow
-from engine.scenarios import default_trial_amount, loan_trial
+from engine import whatif
 from engine.builder import analyze, complete_assumptions
 from llm import client as llm_client
 from llm import tasks as llm
@@ -1123,6 +1123,7 @@ def step4() -> None:
             status.update(label="分析完成", state="complete")
         ss.result, ss.report, ss.streamed = result, report, False
         ss.persona_id, ss.bookings, ss.action = persona_id, {}, None
+        ss.analysis_no = ss.get("analysis_no", 0) + 1  # 新的分析：互動試算的拉桿回到原本規劃
         ss.llm_sources = sources
         go(5)
     except Exception as exc:  # 計算失敗時不讓畫面壞掉
@@ -1144,6 +1145,94 @@ def fmt_assumption(qid: str, value: Any) -> str:
     if t == "select":
         return str(value)
     return f"{value:g} {q.get('unit', '')}" if isinstance(value, (int, float)) else str(value)
+
+
+def whatif_panel(result: Dict[str, Any]) -> None:
+    """左邊「如果情況變了」（外部風險）、右邊「您可以怎麼做」（可控對策），用既有引擎即時重算。"""
+    ss = st.session_state
+    kind = result["kind"]
+    base = whatif.to_params(kind, result["params"])
+    ver = f"{ss.get('analysis_no', 0)}_{ss.get('wi_reset', 0)}"
+    k = lambda name: f"wi_{name}_{ver}"  # noqa: E731
+    pct = dict(min_value=-30, max_value=30, value=0, step=5, format="%d%%")
+    risk: Dict[str, Any] = {}
+    levers: Dict[str, Any] = {}
+    with st.container(border=True, key="whatif_panel"):
+        left, right = st.columns(2)
+        with left:
+            st.markdown("**如果情況變了**")
+            st.caption("外部變化，您比較難控制。")
+            label = {"investment": "新增營收比預期", "hiring": "每位新人帶來的營收比預期",
+                     "financing": "公司營收比預期"}[kind]
+            risk["revenue"] = st.slider(f"{label}（%）", key=k("revenue"), **pct) / 100
+            risk["margin"] = st.slider("毛利率比預期（%）", key=k("margin"), **pct) / 100
+            if kind == "investment":
+                risk["fixed"] = st.slider("新增固定開銷比預期（%）", key=k("fixed"), **pct) / 100
+            if kind in ("investment", "hiring"):
+                risk["delay"] = st.slider("營收晚幾個月才開始（月）", 0, 12, 0, key=k("delay"))
+        with right:
+            st.markdown("**您可以怎麼做**")
+            st.caption("您可以自己決定的規劃。")
+            if kind == "investment":
+                levers["scale"] = st.slider("投資規模（%）", -50, 30, 0, step=5, format="%d%%", key=k("scale"),
+                                            help="營收與固定開銷同比例調整，例如分階段投資。") / 100
+                cap_wan = int(round(base.capex * (1 + levers["scale"]) / 10_000))
+                loan_wan = st.slider("借款金額（萬元）", 0, max(cap_wan, 1), min(int(round(base.loan_amount / 10_000)), cap_wan),
+                                     key=k("loan_amount"), help="其餘由自有資金支應。")
+                levers["loan_amount"] = loan_wan * 10_000
+                if levers["loan_amount"] > 0:
+                    levers["loan_years"] = st.slider("貸款年限（年）", 1, 20, int(min(max(round(base.loan_years), 1), 20)),
+                                                     key=k("loan_years"))
+            elif kind == "hiring":
+                levers["headcount"] = st.slider("增聘人數（人）", 1, max(10, base.headcount * 3), int(base.headcount),
+                                                key=k("headcount"))
+                levers["monthly_salary"] = st.slider("每位月薪（元）", 27_470, int(max(150_000, base.monthly_salary * 2)),
+                                                     int(base.monthly_salary), step=1_000, key=k("salary"))
+            else:
+                amt_wan = int(round(base.amount / 10_000))
+                levers["amount"] = st.slider("借款金額（萬元）", 1, max(amt_wan * 2, 100), amt_wan, key=k("amount")) * 10_000
+                levers["years"] = st.slider("還款年限（年）", 1, 20, int(min(max(round(base.years), 1), 20)), key=k("years"))
+            if kind == "financing" or levers.get("loan_amount", 0) > 0:
+                risk["rate_add"] = st.slider("如果利率上升（碼，1 碼＝0.25%）", 0, 8, 0, key=k("rate")) * 0.0025
+
+        before = whatif.evaluate(kind, whatif.apply(kind, base, {}, {}))
+        after = whatif.evaluate(kind, whatif.apply(kind, base, risk, levers))
+        rows = [(m, before["metrics"].get(m), after["metrics"].get(m), before["lights"][m], after["lights"][m])
+                for m in result["main_metrics"]]
+        rows += [(m, before["extra"].get(m), after["extra"].get(m), None, None)
+                 for m in ("monthly_payment", "total_interest", "min_cash")
+                 if m not in result["main_metrics"] and (m in before["extra"] or m in after["extra"])]
+        cell = lambda m, v, light: ui.esc(ui.fmt_metric(m, v) if v is not None else "—") + (  # noqa: E731
+            f" {ui.light_badge(light)}" if light else "")
+        body = "".join(f"<tr><td>{ui.esc(ui.metric_name(m))}</td><td>{cell(m, b, lb)}</td><td><b>{cell(m, a, la)}</b></td></tr>"
+                       for m, b, a, lb, la in rows)
+        st.markdown(f"<div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse'>"
+                    f"<tr><th style='text-align:left'>指標</th><th style='text-align:left'>原本規劃</th>"
+                    f"<th style='text-align:left'>調整後</th></tr>{body}</table></div>", unsafe_allow_html=True)
+        st.markdown(f"整體評估：{ui.light_badge(before['overall'])} → {ui.light_badge(after['overall'])}",
+                    unsafe_allow_html=True)
+
+        goal = {"investment": "這筆投資仍然划算、也還得起", "hiring": "增聘後每月仍可打平、現金不見底",
+                "financing": "仍然還得起、現金不見底"}[kind]
+        lines = []
+        for name, m in whatif.safety_margins(kind, base, risk, levers).items():
+            what = "營收再比目前設定少" if name == "revenue" else "利率再上升"
+            amount = f"{m['value']:.0%}" if name == "revenue" else f"{m['value'] / 0.0025:.1f} 碼（{m['value']:.2%}）"
+            if m["status"] == "fail_now":
+                lines.append(f"在目前的設定下，已經無法做到「{goal}」。")
+                break
+            lines.append(f"{what} {amount} 以內，{goal}" + ("（再壞也撐得住）。" if m["status"] == "always" else "。"))
+        st.markdown("**安全邊際**\n\n" + "\n".join(f"- {x}" for x in lines))
+        tips = whatif.suggestions(kind, base, risk, levers)
+        if tips:
+            st.markdown("**可以怎麼調整**\n\n" + "\n".join(f"- {x}" for x in tips))
+        else:
+            st.markdown("**可以怎麼調整**\n\n- 在這個情境下，目前的規劃沒有明顯問題。")
+        if st.button("↺ 回到原本規劃", key=k("reset")):
+            ss.wi_reset = ss.get("wi_reset", 0) + 1
+            st.rerun()
+        st.caption("數字由計算引擎用同一套公式重算；營收變動同時套用在新增營收與現有營收（與三情境相同）。"
+                   "利率為示意值，實際條件以華南銀行審核結果為準。")
 
 
 def acquisition_panel(result: Dict[str, Any]) -> None:
@@ -1473,6 +1562,10 @@ def step5() -> None:
         if zero:
             st.caption(f"「{'、'.join(zero)}」不影響{ui.esc(ui.metric_name(sens['target']))}，因此沒有長條。")
 
+    # 5-1. 互動試算：如果情況變了 × 您可以怎麼做（原「貸款試算」併入）
+    ui.section("如果……會怎樣？動手試試看")
+    whatif_panel(result)
+
     # 6. 風險與可信度
     ui.section("主要風險與資料可信度")
     c1, c2 = st.columns([1, 1.6])
@@ -1593,42 +1686,10 @@ def download_buttons(result: Dict[str, Any], report: Dict[str, Any], products: D
 # 報告頁下方｜行動入口（貸款試算、預約）
 # ---------------------------------------------------------------------------
 ACTIONS = [
-    ("trial", "🧮", "貸款試算", "調整金額、年限、利率，馬上看月付額與還款能力。"),
     ("預約中小企業顧問", "🤝", "預約中小企業顧問", "由顧問依這份報告，跟您討論融資規劃。"),
     ("預約開戶／薪轉洽談", "🏢", "預約開戶／薪轉洽談", "企業開戶、薪資轉帳服務一次辦好。"),
     ("預約理專或真人客服", "📞", "預約理專或真人客服", "有任何問題，由專人回電說明。"),
 ]
-
-
-def loan_trial_panel(result: Dict[str, Any]) -> None:
-    kind, p = result["kind"], result["params"]
-    base_amount = default_trial_amount(result)
-    max_wan = int(max(base_amount * 2, 1_000_000) / 10_000)
-    step_wan = 10 if max_wan > 300 else 1
-    default_years = {"investment": p.get("loan_years"), "financing": p.get("years")}.get(kind) or 1
-    default_rate = {"investment": p.get("loan_rate"), "financing": p.get("rate")}.get(kind) or DEFAULTS["rate_short"]
-    with st.container(border=True):
-        st.markdown("#### 🧮 貸款試算")
-        c1, c2, c3 = st.columns(3)
-        amount_wan = c1.slider("借款金額（萬元）", step_wan, max_wan,
-                               min(max_wan, max(step_wan, int(round(base_amount / 10_000 / step_wan) * step_wan))),
-                               step=step_wan)
-        years = c2.slider("還款年限（年）", 1, 10, int(min(max(round(default_years), 1), 10)))
-        rate = c3.slider("年利率（%）", 1.0, 8.0, float(round(default_rate * 100, 2)), step=0.05, format="%.2f")
-        trial = loan_trial(kind, p, result, amount_wan * 10_000, years, rate / 100)
-        m1, m2, m3 = st.columns(3)
-        with m1:
-            ui.metric_card("monthly_payment", trial["monthly_payment"], "neutral", f"共 {years * 12} 期，本息平均攤還。")
-        with m2:
-            ui.metric_card("total_interest", trial["total_interest"], "neutral", f"借 {fmt_money(amount_wan * 10_000)}，{years} 年。")
-        with m3:
-            d = trial["dscr"]
-            light = "green" if d is None or d >= 1.25 else ("yellow" if d >= 1.0 else "red")
-            note = "銀行通常希望至少 1.25。" if d is not None else "沒有還款壓力。"
-            ui.metric_card("dscr", d, light, "調整後的償債能力（基準情境）；" + note)
-        if kind == "investment" and trial["capped_amount"] < amount_wan * 10_000:
-            st.caption(f"借款金額不會超過投資金額，已以 {fmt_money(trial['capped_amount'])} 計算。")
-        st.caption("利率為示意值，實際條件以華南銀行審核結果為準。")
 
 
 def booking_panel(booking_type: str) -> None:
@@ -1709,7 +1770,7 @@ def submit_booking(booking_type: str, name: str, phone: str, slot: str) -> str:
 def actions_section(result: Dict[str, Any], report: Dict[str, Any]) -> None:
     ss = st.session_state
     ui.section("接下來，讓我們幫您")
-    cols = st.columns(4)
+    cols = st.columns(len(ACTIONS))
     for col, (aid, icon, title, desc) in zip(cols, ACTIONS):
         with col.container(border=True):
             done = aid in ss.bookings
@@ -1720,9 +1781,7 @@ def actions_section(result: Dict[str, Any], report: Dict[str, Any]) -> None:
                          type="primary" if selected else "secondary", use_container_width=True):
                 ss.action = None if selected else aid
                 st.rerun()
-    if ss.action == "trial":
-        loan_trial_panel(result)
-    elif ss.action in BOOKING_TYPES:
+    if ss.action in BOOKING_TYPES:
         booking_panel(ss.action)
 
 

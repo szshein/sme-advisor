@@ -200,3 +200,69 @@ def test_invalid_price():
 def test_health_metrics_follow_each_category_fields(category, expected):
     ids = [f["id"] for f in fs.step_fields(category, "l3", {"category": category, "industry": "零售"})]
     assert applicable_metrics(ids) == expected
+
+
+# ---------------------------------------------------------------------------
+# 互動試算（如果情況變了 × 您可以怎麼做）
+# ---------------------------------------------------------------------------
+def _result(category, answers):
+    import json
+    from engine.builder import analyze
+    from models.schemas import AssumptionItem, Assumptions, CompanyProfile, IndustryRef
+    ind = json.load(open(ROOT / "data" / "industry_defaults.json", encoding="utf-8"))["industries"]["零售"]
+    company = CompanyProfile(industry="零售", revenue_exact=20_000_000, monthly_fixed_cost=800_000, cash=3_000_000)
+    items = {k: AssumptionItem(value=v, source="user") for k, v in answers.items()}
+    return analyze(category, company, IndustryRef(**ind), Assumptions(category=category, items=items))
+
+
+WHATIF_CASES = {
+    "investment": ("購買設備", {"capex": 3_000_000, "delta_revenue": 2_000_000, "loan_amount": 2_400_000, "loan_years": 3,
+                               "gross_margin": 0.3, "delta_fixed": 100_000, "life_years": 5, "loan_rate": 0.035}),
+    "hiring": ("增聘人員", {"headcount": 2, "monthly_salary": 45_000, "revenue_per_person": 90_000, "gross_margin": 0.5}),
+    "financing": ("貸款", {"amount": 5_000_000, "purpose": "購置資產", "years": 2, "rate": 0.03}),
+}
+
+
+@pytest.mark.parametrize("kind", list(WHATIF_CASES))
+def test_whatif_without_changes_matches_report(kind):
+    from engine import whatif
+    r = _result(*WHATIF_CASES[kind])
+    e = whatif.evaluate(kind, whatif.apply(kind, whatif.to_params(kind, r["params"]), {}, {}))
+    for m in r["main_metrics"]:
+        a, b = r["base"]["metrics"].get(m), e["metrics"].get(m)
+        assert (a is None and b is None) or b == pytest.approx(a)
+
+
+def test_whatif_worse_revenue_and_longer_term():
+    from engine import whatif
+    r = _result(*WHATIF_CASES["financing"])
+    base = whatif.to_params("financing", r["params"])
+    d0 = whatif.evaluate("financing", whatif.apply("financing", base, {}, {}))["metrics"]["dscr"]
+    d_bad = whatif.evaluate("financing", whatif.apply("financing", base, {"revenue": -0.2}, {}))["metrics"]["dscr"]
+    d_long = whatif.evaluate("financing", whatif.apply("financing", base, {}, {"years": 7}))["metrics"]["dscr"]
+    assert d_bad < d0 < d_long
+
+
+def test_whatif_suggestions_are_computed():
+    from engine import whatif
+    r = _result(*WHATIF_CASES["financing"])
+    base = whatif.to_params("financing", r["params"])
+    tips = whatif.suggestions("financing", base, {}, {})
+    years = int(tips[0].split("拉長到 ")[1].split(" 年")[0])
+    d = whatif.evaluate("financing", whatif.apply("financing", base, {}, {"years": years}))["metrics"]["dscr"]
+    assert d >= whatif.TARGET_DSCR  # 建議的年限真的能讓 DSCR 回到 1.25
+    hiring = _result(*WHATIF_CASES["hiring"])
+    assert "增聘才不會虧損" in whatif.suggestions("hiring", whatif.to_params("hiring", hiring["params"]), {}, {})[0]
+
+
+def test_whatif_safety_margin_boundary():
+    from engine import whatif
+    r = _result("購買設備", {**WHATIF_CASES["investment"][1], "delta_revenue": 4_000_000, "loan_years": 5})
+    base = whatif.to_params("investment", r["params"])
+    m = whatif.safety_margins("investment", base, {}, {})["revenue"]
+    assert m["status"] == "limit"
+    just_ok = whatif.apply("investment", base, {"revenue": -m["value"] + 0.001}, {})
+    too_bad = whatif.apply("investment", base, {"revenue": -m["value"] - 0.01}, {})
+    from engine.scenarios import _analyze
+    assert whatif.is_ok("investment", _analyze("investment", just_ok))
+    assert not whatif.is_ok("investment", _analyze("investment", too_bad))

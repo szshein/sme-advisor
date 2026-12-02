@@ -190,3 +190,19 @@ def test_equipment_advanced_only_shows_its_metrics():
     t = text(at)
     assert "6.00 倍" in t and "流動比率" not in t and "負債比" not in t
     assert not any("開發中" in i.value for i in at.info)
+
+
+@pytest.mark.parametrize("category,answers,slider", [
+    ("貸款", {"amount": 1_000_000, "purpose": "週轉", "years": 2, "rate": 0.03}, "還款年限（年）"),
+    ("增聘人員", {"headcount": 1, "monthly_salary": 40_000, "revenue_per_person": 90_000, "gross_margin": 0.5}, "增聘人數（人）"),
+])
+def test_whatif_sliders_recalculate(category, answers, slider):
+    at = run(4, category, answers=answers)
+    assert "如果……會怎樣？動手試試看" in text(at)
+    assert not any("貸款試算" in m.value for m in at.markdown)  # 已併入互動試算
+    s = next(x for x in at.slider if x.label == slider)
+    before = next(m.value for m in at.markdown if "原本規劃" in m.value)
+    s.set_value(s.value + 2).run()
+    assert not at.exception
+    after = next(m.value for m in at.markdown if "原本規劃" in m.value)
+    assert after != before and "安全邊際" in text(at)
