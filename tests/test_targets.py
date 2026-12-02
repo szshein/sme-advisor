@@ -110,3 +110,9 @@ def test_financials_page_asks_industry_questions_once():
     assert not at.exception, [e.value for e in at.exception]
     labels = [n.label for n in at.number_input]
     assert sum("客單價" in x for x in labels) == 1 and any("交易" in x for x in labels)
+
+
+def test_every_group_has_its_own_example():
+    examples = [g["example"] for g in targets.GROUPS.values()]
+    assert len(set(examples)) == len(examples)
+    assert "客人" not in targets.GROUPS["manufacturing"]["example"]

@@ -45,7 +45,7 @@ INDUSTRY_GROUP: Dict[str, str] = {
 # price／volume 為必要；其他為選填。period：volume 的期間（day／month）。
 GROUPS: Dict[str, Dict[str, Any]] = {
     "manufacturing": {
-        "name": "製造業",
+        "name": "製造業", "example": "每月要多賣幾個產品",
         "fields": [
             {"id": "unit_selling_price", "q": "目前產品平均單價？", "type": "money", "unit": "元/單位", "role": "price", "step": 10},
             {"id": "ops_volume", "q": "目前每月銷售量大約多少？", "type": "int", "unit": "單位/月", "role": "volume"},
@@ -56,7 +56,7 @@ GROUPS: Dict[str, Dict[str, Any]] = {
         "new_label": "最低新增銷售量", "growth_label": "所需銷量成長率",
     },
     "fnb": {
-        "name": "餐飲業",
+        "name": "餐飲業", "example": "每天要多幾位客人",
         "fields": [
             {"id": "avg_ticket", "q": "目前平均客單價？", "type": "money", "unit": "元", "role": "price", "step": 10},
             {"id": "daily_customers_now", "q": "目前每天平均有多少位客人？", "type": "int", "unit": "人/日", "role": "volume"},
@@ -67,7 +67,7 @@ GROUPS: Dict[str, Dict[str, Any]] = {
         "new_label": "每日所需新增客數", "growth_label": "客數成長率",
     },
     "retail": {
-        "name": "零售業",
+        "name": "零售業", "example": "每月要多幾筆交易",
         "fields": [
             {"id": "ops_price", "q": "目前平均客單價？", "type": "money", "unit": "元", "role": "price", "step": 10},
             {"id": "ops_volume", "q": "目前每月大約有多少筆交易？", "type": "int", "unit": "筆/月", "role": "volume"},
@@ -76,7 +76,7 @@ GROUPS: Dict[str, Dict[str, Any]] = {
         "new_label": "每月所需新增交易筆數", "growth_label": "交易量成長率",
     },
     "wholesale": {
-        "name": "批發貿易業",
+        "name": "批發貿易業", "example": "每月要多接幾張訂單",
         "fields": [
             {"id": "ops_price", "q": "目前平均每張訂單金額？", "type": "money", "unit": "元/筆", "role": "price", "step": 1_000},
             {"id": "current_monthly_orders", "q": "目前每月大約有多少張訂單？", "type": "int", "unit": "筆/月", "role": "volume"},
@@ -87,7 +87,7 @@ GROUPS: Dict[str, Dict[str, Any]] = {
         "new_label": "每月所需新增訂單量", "growth_label": "訂單成長率",
     },
     "professional": {
-        "name": "專業服務業",
+        "name": "專業服務業", "example": "每月要多接幾件案子",
         "fields": [
             {"id": "ops_price", "q": "目前平均每件案子的金額？", "type": "money", "unit": "元/件", "role": "price", "step": 1_000},
             {"id": "current_monthly_orders", "q": "目前每月大約接幾件案子？", "type": "int", "unit": "件/月", "role": "volume"},
@@ -96,7 +96,7 @@ GROUPS: Dict[str, Dict[str, Any]] = {
         "new_label": "每月所需新增接案數", "growth_label": "接案量成長率",
     },
     "saas": {
-        "name": "資訊軟體服務業（訂閱制）",
+        "name": "資訊軟體服務業（訂閱制）", "example": "要多幾戶付費客戶",
         "fields": [
             {"id": "ops_price", "q": "目前平均每戶月費？", "type": "money", "unit": "元/月", "role": "price", "step": 10},
             {"id": "ops_volume", "q": "目前有多少付費客戶？", "type": "int", "unit": "戶", "role": "volume"},
