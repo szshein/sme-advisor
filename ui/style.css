@@ -336,6 +336,8 @@ html, body { font-family: var(--font-sans); color: var(--text-primary); }
 .st-key-hn_fab .st-key-fab_ai button { background: var(--primary) !important; color: #fff !important; border-color: var(--primary) !important; }
 .st-key-hn_fab .st-key-fab_ai button:hover { background: var(--primary-hover) !important; color: #fff !important; }
 .st-key-hn_fab [data-testid="stIconMaterial"] { font-size: 26px !important; }
+/* 浮動按鈕文字不換行、不溢出（手機版 64px 寬也維持一行） */
+.st-key-hn_fab button p, .st-key-hn_fab button div { white-space: nowrap; font-size: inherit !important; line-height: 1.25; overflow: hidden; text-overflow: clip; }
 /* 對話視窗靠右下顯示，像官網客服小視窗 */
 div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position: fixed !important; right: 124px; bottom: 22px; top: auto !important;
   left: auto !important; margin: 0 !important; width: min(420px, calc(100vw - 32px)) !important; max-height: min(640px, calc(100vh - 44px));
@@ -419,9 +421,33 @@ div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position
   .hn-foot { grid-template-columns: 1fr; }
   .hn-plan-grid { grid-template-columns: 1fr; }
   .st-key-hn_fab { right: 10px; bottom: 12px; width: 64px !important; }
-  .st-key-hn_fab button { width: 64px; min-height: 60px; font-size: 11px !important; }
+  .st-key-hn_fab button { width: 64px; min-height: 58px; font-size: 11px !important; padding: 6px 2px !important; }
+  .st-key-hn_fab [data-testid="stIconMaterial"] { font-size: 22px !important; }
   div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { right: 8px; left: 8px !important; width: auto !important; bottom: 84px; }
   .q-spacer { display: none; }
   .q-gap { border-bottom: 1px solid var(--border); margin: .1rem 0 .9rem; }
   .kpi .n { font-size: 24px; }
 }
+/* ===== 隊友新增功能（phase1-phase2-redesign）：改用 Design System token ===== */
+/* 企業借款負擔能力評估（拉桿試算） */
+.cap-sub { font-size: 14px; color: var(--text-secondary); }
+.cap-big { font-size: 32px; font-weight: 500; color: var(--text-strong); margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
+.cap-row { margin: 10px 0 14px; }
+.cap-head { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.cap-track { height: 10px; border-radius: var(--radius-pill); background: var(--surface-muted); border: 1px solid var(--border); overflow: hidden; }
+.cap-fill { height: 100%; border-radius: var(--radius-pill); background: var(--footer); }
+/* 進階財務分析：解鎖前模糊示意畫面，解鎖卡疊在正中間 */
+.st-key-locked_zone { position: relative; }
+.st-key-locked_content { filter: blur(6px); opacity: .55; pointer-events: none; user-select: none; }
+.st-key-unlock_overlay {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  width: min(480px, 92%); background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--primary);
+  border-radius: var(--radius-lg); padding: var(--space-6); box-shadow: 0 12px 36px rgba(33,40,46,.16); text-align: center;
+}
+.unlock-title { font-size: 19px; font-weight: 700; color: var(--text-strong); margin-bottom: 6px;
+  display: flex; align-items: center; justify-content: center; gap: 8px; }
+.unlock-title .hn-icon { color: var(--primary); }
+.unlock-sub { font-size: 15px; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.65; }
+/* 「如果……會怎樣？」與設備取得方式比較的表格 */
+.hn-wi-table td b { color: var(--text-strong); }
+.hn-health .v { font-size: 24px; font-weight: 500; color: var(--text-strong); font-variant-numeric: tabular-nums; }

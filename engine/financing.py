@@ -92,12 +92,16 @@ def analyze_loan(p: FinancingParams) -> Dict[str, Any]:
     }
 
 
-def compare_short_long(p: FinancingParams, long_years: Optional[float] = None) -> Dict[str, Any]:
-    """同金額下比較「短期週轉（1 年）」與「長期貸款（5–7 年）」，並依期限配合原則給出規則式建議。"""
+def compare_short_long(p: FinancingParams, long_years: Optional[float] = None, short_rate: Optional[float] = None,
+                       long_rate: Optional[float] = None) -> Dict[str, Any]:
+    """同金額下比較「短期週轉（1 年）」與「長期貸款（5–7 年）」，並依期限配合原則給出規則式建議。
+    short_rate／long_rate 沒有提供時使用示意利率（DEFAULTS）。"""
     if long_years is None:
         long_years = p.years if p.years >= 3 else 5
-    short = analyze_loan(p.model_copy(update={"years": 1, "rate": DEFAULTS["rate_short"]}))
-    long_ = analyze_loan(p.model_copy(update={"years": long_years, "rate": DEFAULTS["rate_long"]}))
+    short_rate = DEFAULTS["rate_short"] if short_rate is None else short_rate
+    long_rate = DEFAULTS["rate_long"] if long_rate is None else long_rate
+    short = analyze_loan(p.model_copy(update={"years": 1, "rate": short_rate}))
+    long_ = analyze_loan(p.model_copy(update={"years": long_years, "rate": long_rate}))
 
     safety = short["cash"]["safety_level"]
     short_dscr = short["metrics"]["dscr"]
@@ -115,8 +119,8 @@ def compare_short_long(p: FinancingParams, long_years: Optional[float] = None) -
         reason = "資金用於長期用途，依「長期資產配長期資金」原則，建議選擇中長期貸款，讓還款期間與資產效益期間相符。"
 
     return {
-        "short": {"years": 1, "rate": DEFAULTS["rate_short"], **short["metrics"]},
-        "long": {"years": long_years, "rate": DEFAULTS["rate_long"], **long_["metrics"]},
+        "short": {"years": 1, "rate": short_rate, **short["metrics"]},
+        "long": {"years": long_years, "rate": long_rate, **long_["metrics"]},
         "recommend": choice,
         "reason": reason,
     }

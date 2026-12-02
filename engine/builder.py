@@ -1,7 +1,7 @@
 """把公司資料 + 假設組成各計算模組的參數，並整合 Step 4 的完整分析流程。"""
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from content.question_bank import FIELD_LABELS, QUESTION_BANK, compute_defaults
 from engine.common import DEFAULTS
@@ -66,11 +66,11 @@ def build_params(category: str, company: CompanyProfile, industry: IndustryRef, 
 
 
 def analyze(category: str, company: CompanyProfile, industry: IndustryRef,
-            assumptions: Assumptions) -> Dict[str, Any]:
+            assumptions: Assumptions, compare: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Step 4：組合假設 → 計算 → 規則檢查 → 可信度 → 燈號 → 產品對應。回傳可序列化的完整結果。"""
     assumptions = complete_assumptions(category, company, industry, assumptions)
     params = build_params(category, company, industry, assumptions)
-    result = run_full_analysis(category, params)
+    result = run_full_analysis(category, params, compare)
     kind = result["kind"]
 
     key_fields = [q["id"] for q in QUESTION_BANK[category] if q.get("key")]
