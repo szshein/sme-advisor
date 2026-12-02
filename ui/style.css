@@ -165,3 +165,21 @@ div[data-testid="stButton"] button.cat { min-height: 96px; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
 .kpi .n { font-size: 1.8rem; font-weight: 700; color: var(--brand); line-height: 1.2; }
 .kpi .l { font-size: .85rem; color: var(--ink-2); }
+
+/* 企業借款負擔能力評估（拉桿試算） */
+.cap-sub { font-size: .9rem; color: var(--ink-2); }
+.cap-big { font-size: 2rem; font-weight: 700; color: var(--ink); margin: 2px 0 12px; }
+.cap-row { margin: 10px 0 14px; }
+.cap-head { display: flex; justify-content: space-between; font-size: .95rem; margin-bottom: 6px; }
+.cap-track { height: 10px; border-radius: 999px; background: #e9eeec; overflow: hidden; }
+.cap-fill { height: 100%; border-radius: 999px; background: var(--brand); }
+/* 進階財務分析：解鎖前模糊示意畫面，解鎖卡疊在正中間 */
+.st-key-locked_zone { position: relative; }
+.st-key-locked_content { filter: blur(6px); opacity: .55; pointer-events: none; user-select: none; }
+.st-key-unlock_overlay {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  width: min(480px, 92%); background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 22px 24px; box-shadow: 0 12px 36px rgba(0,0,0,.14); text-align: center;
+}
+.unlock-title { font-size: 1.08rem; font-weight: 700; margin-bottom: 6px; }
+.unlock-sub { font-size: .9rem; color: var(--ink-2); margin-bottom: 12px; line-height: 1.55; }

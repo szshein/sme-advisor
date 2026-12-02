@@ -144,7 +144,7 @@ def better_loan_term(kind: str, params: Params, target_dscr: float = 1.0,
     return best
 
 
-def run_full_analysis(category: str, params: Params) -> Dict[str, Any]:
+def run_full_analysis(category: str, params: Params, compare: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Step 4 的完整計算：基準、三情境、敏感度、（融資）長短期比較、（有貸款）年限建議。"""
     kind = engine_kind(category)
     scenarios = run_scenarios(kind, params)
@@ -159,7 +159,7 @@ def run_full_analysis(category: str, params: Params) -> Dict[str, Any]:
         "comparison": None,
     }
     if kind == "financing":
-        result["comparison"] = compare_short_long(params)  # type: ignore[arg-type]
+        result["comparison"] = compare_short_long(params, **(compare or {}))  # type: ignore[arg-type]
     return result
 
 
