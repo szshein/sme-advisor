@@ -45,16 +45,21 @@
         "current_capacity": 200000,
         "utilization_rate": 0.87,
         "added_capacity": 60000,
-        "expected_orders": 33000,
+        "expected_orders": 60000,
         "material_cost_ratio": 0.55,
         "construction_months": 4,
         "unit_selling_price": 520,
         "unit_variable_cost": 330,
+        "ops_volume": 14500,
+        "ops_capacity": 5000,
         "annual_cost_savings": 0,
         "incremental_nwc_schedule": 4290000,
         "minimum_cash_buffer": 2714425,
         "annual_purchases": 45252900,
-        "annual_credit_sales": 86165000
+        "annual_credit_sales": 86165000,
+        "temporary_wc": 3000000,
+        "recovery_months": 6,
+        "own_funds": 1000000
       },
       "l3": {
         "operating_income": 6244300,
@@ -125,16 +130,20 @@
         "current_capacity": 200000,
         "utilization_rate": 0.87,
         "added_capacity": 60000,
-        "expected_orders": 33000,
+        "expected_orders": 60000,
         "material_cost_ratio": 0.55,
         "construction_months": 4,
         "unit_selling_price": 520,
         "unit_variable_cost": 330,
+        "ops_volume": 14500,
+        "ops_capacity": 5000,
         "annual_cost_savings": 0,
         "incremental_nwc_schedule": 4290000,
         "minimum_cash_buffer": 2714425,
         "annual_purchases": 45252900,
-        "annual_credit_sales": 86165000
+        "annual_credit_sales": 86165000,
+        "temporary_wc": 3000000,
+        "own_funds": 1000000
       },
       "l3": {},
       "free_text": "車用與半導體設備客戶已有意向書，新產線第 1 年產能利用率約 55%、第 2 年 80%；客戶票期約 90 天。",
@@ -177,14 +186,14 @@
         "payroll_cost": 53100,
         "rent": 12000,
         "salvage_value": 100000,
-        "maintenance_cost": 0,
+        "maintenance_cost": 60000,
         "financing_option": [
           "現金購買",
           "貸款購買",
           "租賃"
         ],
-        "monthly_lease_payment": 42000,
-        "lease_term_months": 24,
+        "monthly_lease_payment": 24000,
+        "lease_term_months": 36,
         "lease_deposit": 84000,
         "lease_deposit_refund": 84000,
         "lease_maintenance_cost": 0,
@@ -198,7 +207,8 @@
         "incremental_nwc_schedule": 81000,
         "minimum_cash_buffer": 165217,
         "current_monthly_orders": 4,
-        "max_monthly_orders": 2
+        "max_monthly_orders": 2,
+        "ops_price": 45000
       },
       "free_text": "目前每月要婉拒 1–2 案；公司帳戶有部分個人資金，收入淡旺季落差大（每月 10–30 萬）。",
       "synthetic_note": "依團隊 v4 模擬財務數據（三家公司模擬財務數據_v4_製造業曆年財報.xlsx）產生，皆為虛構，不代表實際企業。 租賃條件（24 個月、月租 42,000、押金 84,000、買斷 10 萬）為補充假設。"
@@ -236,14 +246,14 @@
       },
       "extra": {
         "salvage_value": 100000,
-        "maintenance_cost": 0,
+        "maintenance_cost": 60000,
         "financing_option": [
           "現金購買",
           "貸款購買",
           "租賃"
         ],
-        "monthly_lease_payment": 42000,
-        "lease_term_months": 24,
+        "monthly_lease_payment": 24000,
+        "lease_term_months": 36,
         "lease_deposit": 84000,
         "lease_deposit_refund": 84000,
         "lease_maintenance_cost": 0,
@@ -253,7 +263,10 @@
         "unit_selling_price": 45000,
         "unit_variable_cost": 9450,
         "annual_cost_savings": 0,
-        "incremental_nwc_schedule": 81000
+        "incremental_nwc_schedule": 81000,
+        "current_monthly_orders": 4,
+        "max_monthly_orders": 2,
+        "ops_price": 45000
       },
       "free_text": "平均每月營收大概 15 到 25 萬；帳戶裡有些其實是我自己的錢。",
       "synthetic_note": "依團隊 v4 模擬財務數據（三家公司模擬財務數據_v4_製造業曆年財報.xlsx）產生，皆為虛構，不代表實際企業。 營收、固定支出、現金取 L1 問卷區間中值。"

@@ -60,11 +60,11 @@ def captions(at):
 def test_manufacturing_finance_shows_new_modules_in_order_without_duplicates():
     at = report("長短期融資", MFG, FIN_ANS, FIN_EXTRA)
     t = text(at)
-    order = ["接下來，讓我們幫您", "推薦資金配置", "融資方案比較", "互動融資敏感度", "目前可提供的分析",
-             "補充資料後可解鎖的進階分析", "同業比較（合成示意資料）", "華南金融服務匹配"]
+    order = ["華南金融服務匹配", "接下來，讓我們幫您", "推薦資金配置", "融資方案比較", "互動融資敏感度", "目前可提供的分析",
+             "補充資料後可解鎖的進階分析", "同業比較（合成示意資料）"]
     pos = [t.find(x) for x in order]
     assert all(p >= 0 for p in pos) and pos == sorted(pos), dict(zip(order, pos))
-    assert "如果……會怎樣？動手試試看" not in t and "企業借款負擔能力" not in t      # 不重複顯示相同指標
+    assert "如果情況變了會怎樣？" not in t and "企業借款負擔能力" not in t      # 不重複顯示相同指標
     assert "想取得更深入的財務建議嗎" not in t                                       # 改為逐項資料解鎖
     assert len(at.get("download_button")) == 2
     assert "合成示意資料，非華南銀行內部資料" in t + captions(at)
@@ -125,7 +125,7 @@ def test_trend_and_benchmark_unlock_with_history():
 def test_manufacturing_without_financing_does_not_trigger():
     at = report("增聘人員", MFG, {"headcount": 1, "monthly_salary": 40_000, "revenue_per_person": 90_000, "gross_margin": 0.5})
     t = text(at)
-    assert "推薦資金配置" not in t and "如果……會怎樣？動手試試看" in t
+    assert "推薦資金配置" not in t and "如果情況變了會怎樣？" in t
 
 
 def test_manufacturing_equipment_triggers_only_with_loan():

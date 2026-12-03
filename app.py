@@ -1314,7 +1314,7 @@ def targets_panel(result: Dict[str, Any]) -> None:
         return
     lb = t["labels"]
     per = "每日" if lb["period"] == "day" else "每月"
-    ui.section("市場進入決策", "做這個決策，會需要達到怎麼樣的目標。")
+    ui.section("市場進入決策", "推動這項決策後，需要達成哪些具體目標？")
     if t["status"] != "ok":
         st.info(t["note"] + "（可回到「財務數據」頁的「營運指標」補充。）")
         return
@@ -1761,8 +1761,16 @@ def report_summary(result: Dict[str, Any], report: Dict[str, Any]) -> None:
             st.caption(disclaimers.ASSUMPTION_NOTICE)
 
 
+def with_targets_tab(labels: List[str], after: str, result: Dict[str, Any]) -> List[str]:
+    """有營運目標（增聘、擴廠、購買設備）時，在指定分頁後面加入「市場進入決策」分頁。"""
+    if not result.get("targets"):
+        return labels
+    i = labels.index(after) + 1
+    return labels[:i] + ["市場進入決策"] + labels[i:]
+
+
 def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_comparison: bool) -> None:
-    """情境與現金流分頁：（長短期比較）→ 市場進入決策 → 三情境 → 現金水位 → 存款走勢 → 敏感度。
+    """情境與現金流分頁：（長短期比較）→ 三情境 → 現金水位 → 存款走勢 → 敏感度。
     製造業融資情境的長短期比較改由「資金配置建議」分頁的混合配置取代，所以不顯示舊表。"""
     ss = st.session_state
     cmp = result.get("comparison") if include_comparison else None
@@ -1780,9 +1788,6 @@ def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_c
             f"<th>長期貸款（{cmp['long']['years']:.0f} 年，{fmt_pct(cmp['long']['rate'])}） {rec if cmp['recommend'] == 'long' else ''}</th></tr>"
             f"{body}</table><div class='muted' style='margin-top:10px'>{ui.esc(cmp['reason'])}</div></div>",
             unsafe_allow_html=True)
-
-    # 市場進入決策（增聘、擴廠、購買設備）
-    targets_panel(result)
 
     # 三情境比較
     ui.section("三情境比較", "樂觀、基準、悲觀三種假設下的結果。")
@@ -1856,6 +1861,9 @@ def step5() -> None:
     else:
         ui.headline_card(report["headline"], light)
 
+    # 華南金融服務匹配／適合您的華南方案：放在一句話結論正下方（內容於下方分頁計算後填入）。
+    services_slot = st.container()
+
     # 最後決策下方直接提供下一步行動。
     actions_section(result, report)
 
@@ -1882,21 +1890,25 @@ def step5() -> None:
     if ss.pop("p3_rerun_msg", False):
         st.toast("已依補充資料重新分析，報告、建議與下載內容皆已更新。", icon=":material/refresh:")
     if scen == advisory.MFG_FINANCE:
-        exports = phase3_manufacturing(result)
+        exports = phase3_manufacturing(result, services_slot)
     elif scen == advisory.ONE_PERSON_ACQ:
-        exports = phase3_one_person(result)
+        exports = phase3_one_person(result, services_slot)
     else:
-        labels = ["分析總覽", "如果……會怎樣？"]
+        labels = ["分析總覽", "互動試算"]
         if result["category"] == "購買設備":
             labels.append("設備取得方式")
         if result["kind"] == "financing":
             labels.append("借款負擔能力")
+        labels = with_targets_tab(labels, "分析總覽", result)
         tabs = dict(zip(labels, report_tabs(labels)))
         with tabs["分析總覽"]:
             report_overview(result, report, include_comparison=True)
-        with tabs["如果……會怎樣？"]:
+        if "市場進入決策" in tabs:
+            with tabs["市場進入決策"]:
+                targets_panel(result)
+        with tabs["互動試算"]:
             # 互動試算：如果情況變了 × 您可以怎麼做（原「貸款試算」併入）
-            ui.section("如果……會怎樣？動手試試看", "拖曳左邊的外部變化與右邊的可控對策，結果由同一套財務引擎即時重算。")
+            ui.section("互動試算", "如果情況變了會怎樣？拖曳左邊的外部變化與右邊的可控對策，結果由同一套財務引擎即時重算。")
             whatif_panel(result)
         if "設備取得方式" in tabs:
             with tabs["設備取得方式"]:
@@ -1907,22 +1919,23 @@ def step5() -> None:
                 ui.section("企業借款負擔能力", "依償債能力反推可負擔的月付額與參考本金。")
                 capacity_panel(result)
 
-        # 適合您的華南方案（仿官網貸款頁；試算數字由 engine.loan_trial 依本次條件計算）
-        ui.heading_center("適合您的華南方案")
-        st.markdown("<p class='hn-sub' style='text-align:center'>依本次分析結果挑選。試算數字由本系統依您的條件計算，"
-                    f"利率為{ui.term('示意利率')}，不代表核貸條件。</p>", unsafe_allow_html=True)
-        reasons = {r["product_id"]: r["reason"] for r in report["product_reasons"]}
-        plans = [pid for pid in result["products"] if pid != "advisor_booking"]
-        for rank, pid in enumerate(plans):
-            plan_card(pid, products[pid], reasons.get(pid, ""), result, top=rank == 0)
-        if "advisor_booking" in products:
-            with ui.panel("plan_more"):
-                c1, c2 = st.columns([3, 1.4], vertical_alignment="center")
-                c1.markdown(f"<div class='hn-panel-title'>{ui.icons.svg('handshake', 24)}想知道實際利率與額度？</div>"
-                            f"<p class='hn-panel-desc'>{ui.esc(products['advisor_booking']['summary'])}"
-                            f"實際條件以華南銀行審核結果為準。</p>", unsafe_allow_html=True)
-                if c2.button("預約企業金融顧問", key="plan_cta_advisor", use_container_width=True):
-                    open_booking_dialog("預約中小企業顧問", "了解實際利率與額度")
+        with services_slot:
+            # 適合您的華南方案（仿官網貸款頁；試算數字由 engine.loan_trial 依本次條件計算）
+            ui.heading_center("適合您的華南方案")
+            st.markdown("<p class='hn-sub' style='text-align:center'>依本次分析結果挑選。試算數字由本系統依您的條件計算，"
+                        f"利率為{ui.term('示意利率')}，不代表核貸條件。</p>", unsafe_allow_html=True)
+            reasons = {r["product_id"]: r["reason"] for r in report["product_reasons"]}
+            plans = [pid for pid in result["products"] if pid != "advisor_booking"]
+            for rank, pid in enumerate(plans):
+                plan_card(pid, products[pid], reasons.get(pid, ""), result, top=rank == 0)
+            if "advisor_booking" in products:
+                with ui.panel("plan_more"):
+                    c1, c2 = st.columns([3, 1.4], vertical_alignment="center")
+                    c1.markdown(f"<div class='hn-panel-title'>{ui.icons.svg('handshake', 24)}想知道實際利率與額度？</div>"
+                                f"<p class='hn-panel-desc'>{ui.esc(products['advisor_booking']['summary'])}"
+                                f"實際條件以華南銀行審核結果為準。</p>", unsafe_allow_html=True)
+                    if c2.button("預約企業金融顧問", key="plan_cta_advisor", use_container_width=True):
+                        open_booking_dialog("預約中小企業顧問", "了解實際利率與額度")
     ss.streamed = True  # 動畫只播一次
 
     # 10. 進階財務分析入口（L3）；製造業融資改用逐項資料解鎖（見 phase3_manufacturing）
@@ -1993,7 +2006,7 @@ def p3_save_benchmark(vals: Dict[str, Any]) -> None:
     p3_save_supplement(vals, return_tab="同業比較")
 
 
-def phase3_manufacturing(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+def phase3_manufacturing(result: Dict[str, Any], services_slot: Any) -> List[Dict[str, Any]]:
     """製造業融資：分頁呈現 推薦配置與方案比較｜互動試算｜補充資料解鎖｜同業比較｜情境與現金流，
     分頁外固定顯示華南金融服務。"""
     ss = st.session_state
@@ -2001,8 +2014,9 @@ def phase3_manufacturing(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     cards = advisory.disclosure_cards(result, ss.extra, ss.l3, advice, ss.get("p3_declined"))
     todo = sum(not c["complete"] for c in cards)
     unlock_tab = "補充資料解鎖" + (f"（{todo}）" if todo else "")
-    labels = ["資金配置建議", "互動試算", unlock_tab, "同業比較", "情境與現金流"]
-    t_mix, t_whatif, t_unlock, t_peer, t_overview = report_tabs(labels)
+    labels = with_targets_tab(["資金配置建議", "互動試算", unlock_tab, "同業比較", "情境與現金流"], "情境與現金流", result)
+    tabs = report_tabs(labels)
+    t_mix, t_whatif, t_unlock, t_peer, t_overview = tabs[:5]
     with t_mix:
         exports = advisory_ui.render_financing(result, advice)
         exports += advisory_ui.render_personalized_explanation("financing", advice, ss.literacy)
@@ -2021,22 +2035,28 @@ def phase3_manufacturing(result: Dict[str, Any]) -> List[Dict[str, Any]]:
         exports += advisory_ui.render_benchmark(trend_card, p3_save_benchmark)
     with t_overview:
         report_overview(result, ss.report, include_comparison=False)
+    if len(tabs) > 5:
+        with tabs[5]:
+            targets_panel(result)
     c = result["company"]
     match = hn_services.match_financing(advice["recommended"], advice["status"],
                                         capex_kind="equipment" if advice["inputs"]["capex"] > 0 else "other",
                                         employees=int(c.get("employees") or 1), years_operating=float(c.get("years_operating") or 0))
-    exports += advisory_ui.render_services(match, _book_advisor)
+    with services_slot:
+        exports += advisory_ui.render_services(match, _book_advisor)
     return exports
 
 
-def phase3_one_person(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+def phase3_one_person(result: Dict[str, Any], services_slot: Any) -> List[Dict[str, Any]]:
     """一人公司：分頁呈現 取得方式建議｜租購試算｜情境與現金流，分頁外固定顯示華南金融服務或暫不申請。"""
     ss = st.session_state
     asset = st.radio("要取得的資產", ["設備", "營業場所／廠房"], horizontal=True, key="p3_asset_type",
                      help="設備與不動產使用不同模型：不動產的土地不折舊、建物依耐用年限遞減，且不假設增值。")
     c = result["company"]
     if asset == "設備":
-        t_rec, t_whatif, t_overview = report_tabs(["取得方式建議", "租購試算", "情境與現金流"])
+        tabs = report_tabs(with_targets_tab(["取得方式建議", "租購試算", "情境與現金流"], "情境與現金流", result))
+        t_rec, t_whatif, t_overview = tabs[:3]
+        t_targets = tabs[3] if len(tabs) > 3 else None
         d = advisory.acquisition_advice(result, ss.extra)
         with t_rec:
             exports = advisory_ui.render_acquisition(result, d)
@@ -2048,7 +2068,9 @@ def phase3_one_person(result: Dict[str, Any]) -> List[Dict[str, Any]]:
                                               years_operating=float(c.get("years_operating") or 0),
                                               company_type=c.get("company_type", ""))
     else:
-        t_rec, t_overview = report_tabs(["營業場所比較", "情境與現金流"])
+        tabs = report_tabs(with_targets_tab(["營業場所比較", "情境與現金流"], "情境與現金流", result))
+        t_rec, t_overview = tabs[:2]
+        t_targets = tabs[2] if len(tabs) > 2 else None
         with t_rec:
             exports = advisory_ui.render_premises(result, ss.extra)
             d = advisory.premises_advice(result, ss.extra, ss.get("p3_premises", {}))
@@ -2064,7 +2086,11 @@ def phase3_one_person(result: Dict[str, Any]) -> List[Dict[str, Any]]:
                                 "您仍可以自行預約顧問討論。"], "cards": []}
     with t_overview:
         report_overview(result, ss.report, include_comparison=False)
-    exports += advisory_ui.render_services(match, _book_advisor)
+    if t_targets is not None:
+        with t_targets:
+            targets_panel(result)
+    with services_slot:
+        exports += advisory_ui.render_services(match, _book_advisor)
     return exports
 
 

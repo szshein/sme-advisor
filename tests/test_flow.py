@@ -218,7 +218,7 @@ def test_equipment_advanced_only_shows_its_metrics():
 ])
 def test_whatif_sliders_recalculate(category, answers, slider):
     at = run(4, category, answers=answers, profile=generic_profile())
-    assert "如果……會怎樣？動手試試看" in text(at)
+    assert "如果情況變了會怎樣？" in text(at)
     assert not any("貸款試算" in m.value for m in at.markdown)  # 已併入互動試算
     s = next(x for x in at.slider if x.label == slider)
     before = next(m.value for m in at.markdown if "原本規劃" in m.value)

@@ -125,7 +125,7 @@ def report_checks(page, tag, mfg=False):
     t = page.locator('[data-testid="stMain"]').inner_text()
     common = ("關鍵指標", "三情境比較", "未來 24 個月現金水位", "接下來，讓我們幫您", "貼心提醒")
     extra = (("推薦資金配置", "融資方案比較", "互動融資敏感度", "華南金融服務匹配") if mfg
-             else ("如果……會怎樣？動手試試看", "適合您的華南方案"))
+             else ("如果情況變了會怎樣？", "適合您的華南方案"))
     for s in common + extra:
         ok(f"{tag}：{s}", s in t)
     ok(f"{tag}：名詞底線", page.locator(".hn-term").count() > 0)
