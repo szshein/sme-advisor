@@ -451,3 +451,59 @@ div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position
 /* 「如果……會怎樣？」與設備取得方式比較的表格 */
 .hn-wi-table td b { color: var(--text-strong); }
 .hn-health .v { font-size: 24px; font-weight: 500; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+
+/* ===== Phase 3：決策深化（融資配置、資料解鎖、取得方式、金融服務）；只使用既有 token ===== */
+.p3-decision .t { font-size: 17px; }
+.p3-list { margin: 8px 0 0 0; padding-left: 20px; }
+.p3-list li { margin: 3px 0; }
+.p3-plan-table td, .p3-plan-table th { font-size: 14px; white-space: normal; min-width: 96px; }
+.p3-plan-table td:first-child { min-width: 140px; color: var(--text-secondary); }
+.p3-n { font-size: 22px !important; }
+.p3-done { background: var(--surface-muted); border-radius: var(--radius-md); padding: 10px 14px; margin: 6px 0; }
+.p3-done .hn-icon { color: var(--success); margin-right: 6px; vertical-align: -2px; }
+.p3-card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.p3-card-h b { color: var(--text-strong); font-size: 16px; }
+.p3-pct { font-size: 13px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.p3-row { margin: 6px 0 0; line-height: 1.9; }
+.p3-chip { display: inline-block; font-size: 12px; padding: 1px 8px; margin: 0 4px 4px 0; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: var(--surface); }
+.p3-chip.have { border-color: var(--success); color: var(--success); background: var(--success-bg); }
+.p3-chip.miss { border-color: var(--border-strong); color: var(--text-secondary); }
+/* 模糊占位：只有示意長條，沒有任何數字（不在網頁原始碼放假結果） */
+.p3-blur { position: relative; height: 76px; margin: 10px 0; border-radius: var(--radius-md); background: var(--surface-muted);
+  overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 14px; }
+.p3-blur i { display: block; height: 10px; border-radius: var(--radius-pill); background: var(--border); filter: blur(2px); }
+.p3-blur i:nth-child(1) { width: 70%; } .p3-blur i:nth-child(2) { width: 45%; } .p3-blur i:nth-child(3) { width: 58%; }
+.p3-blur span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: var(--text-secondary); }
+@media (max-width: 640px) {
+  .p3-plan-table td, .p3-plan-table th { font-size: 13px; min-width: 88px; }
+  .p3-n { font-size: 18px !important; }
+}
+
+/* ---------- 報告頁詳細分析分頁（縮短整頁長度；分頁列捲動時固定在頂端，方便切換） ---------- */
+.st-key-report_tabs { margin-top: 8px; }
+.st-key-report_tabs [data-baseweb="tab-list"] { position: sticky; top: 0; z-index: 5; background: var(--background);
+  gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.st-key-report_tabs [data-baseweb="tab-list"]::-webkit-scrollbar { display: none; }
+.st-key-report_tabs [data-baseweb="tab"] { height: 48px; padding: 0 18px; white-space: nowrap; }
+.st-key-report_tabs [data-baseweb="tab"] p { font-size: 16px; font-weight: 500; color: var(--text-secondary); }
+.st-key-report_tabs [data-baseweb="tab"][aria-selected="true"] p { color: var(--primary); font-weight: 600; }
+.st-key-report_tabs [data-baseweb="tab"]:hover p { color: var(--primary); }
+.st-key-report_tabs [data-baseweb="tab-highlight"] { background-color: var(--primary); height: 3px; }
+.st-key-report_tabs [data-baseweb="tab-border"] { display: none; }
+.st-key-report_tabs [data-baseweb="tab-panel"] { padding-top: 4px; }
+.st-key-report_tabs [data-baseweb="tab-panel"] > div > div > div:first-child .section-title { margin-top: 12px; }
+
+/* 已完成分析：兩欄格狀 */
+.p3-done-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.p3-done-grid .p3-done { margin: 0; }
+.p3-ai-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+.p3-ai-h b { color: var(--text-strong); font-size: 16px; }
+.p3-ai-h .hn-icon { color: var(--ai-accent); vertical-align: -2px; }
+
+@media (max-width: 640px) {
+  .p3-done-grid { grid-template-columns: 1fr; }
+  .st-key-report_tabs [data-baseweb="tab"] { padding: 0 12px; }
+  .st-key-report_tabs [data-baseweb="tab"] p { font-size: 15px; }
+}

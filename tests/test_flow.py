@@ -51,6 +51,13 @@ def filled(category, answers, extra):
                          "loan_monthly_payment": 0, "cash": 2_000_000})
 
 
+def generic_profile():
+    """非製造業的公司資料。Phase 3 起，製造業（預設產業）＋融資／貸款會改用製造業融資決策模組，
+    以下測試驗證的是一般流程（what-if、進階分析解鎖卡），因此明確指定非製造業產業；斷言內容不變。
+    製造業路徑的對應驗收見 tests/test_phase3_flow.py。"""
+    return filled("貸款", {}, {})["profile"]
+
+
 def test_stepper_has_five_steps():
     at = run(2, "貸款")
     # UI/UX 改版：步驟條改為官網式選單列（ui.step_nav_html），每一步是 <div class="it …">
@@ -137,7 +144,7 @@ def test_equipment_report_has_acquisition_comparison():
 
 
 def test_report_keeps_downloads_and_actions_and_advanced_entry():
-    at = run(4, "貸款", answers={"amount": 1_000_000, "purpose": "週轉", "years": 2, "rate": 0.03})
+    at = run(4, "貸款", answers={"amount": 1_000_000, "purpose": "週轉", "years": 2, "rate": 0.03}, profile=generic_profile())
     t = text(at)
     assert len(at.get("download_button")) == 2 and "接下來，讓我們幫您" in t
     assert "想取得更深入的財務建議嗎" in t and "建議的財務策略" in t
@@ -147,7 +154,7 @@ def test_report_keeps_downloads_and_actions_and_advanced_entry():
 
 
 def test_advanced_manual_input_shows_health():
-    at = run(4, "貸款", answers={"amount": 1_000_000, "purpose": "週轉", "years": 2, "rate": 0.03})
+    at = run(4, "貸款", answers={"amount": 1_000_000, "purpose": "週轉", "years": 2, "rate": 0.03}, profile=generic_profile())
     at.button(key="adv_yes").click().run()
     for k, v in {"l3_operating_income": 3_000_000, "l3_interest_expense": 500_000}.items():
         at.number_input(key=k).set_value(v)
@@ -201,7 +208,7 @@ def test_equipment_advanced_only_shows_its_metrics():
     ("增聘人員", {"headcount": 1, "monthly_salary": 40_000, "revenue_per_person": 90_000, "gross_margin": 0.5}, "增聘人數（人）"),
 ])
 def test_whatif_sliders_recalculate(category, answers, slider):
-    at = run(4, category, answers=answers)
+    at = run(4, category, answers=answers, profile=generic_profile())
     assert "如果……會怎樣？動手試試看" in text(at)
     assert not any("貸款試算" in m.value for m in at.markdown)  # 已併入互動試算
     s = next(x for x in at.slider if x.label == slider)

@@ -51,6 +51,26 @@ def questions_prompt(category: str, known: Dict[str, Any], bank: List[Dict[str, 
 {_j(items)}"""
 
 
+# 6.2b 自適應問卷（Financial Statement First）----------------------------------
+def intake_prompt(scenario: str, context: Dict[str, Any], candidates: List[Dict[str, Any]], literacy: str) -> str:
+    items = [{"id": q["id"], "題目": q["text"], "說明": q.get("help", "")} for q in candidates]
+    return f"""你在協助中小企業老闆回答財務決策問卷。系統已經依規則挑出下列「尚未取得、會影響本次決策」的核心問題，
+請依使用者情況排序（最重要的放前面），並把題目改寫成他容易理解的說法。
+
+規則：
+- id 只能使用下列候選題的 id，不可新增、刪除或自創欄位；每一題都要輸出。
+- 改寫只改措辭，不可改變題意，不可加入任何數字、金額或建議值。
+- 每題改寫後不超過 25 字，口語、直接，結尾用問號。
+- 已經知道的資料不要再問（候選題已排除，不需另外處理）。
+- 語氣：{TONE.get(literacy, TONE['略懂'])}
+
+情境與已知資料：
+{_j(context)}
+
+候選題：
+{_j(items)}"""
+
+
 # 6.3 假設抽取 ---------------------------------------------------------------
 def extract_prompt(free_text: str, fields: List[Dict[str, Any]], current: Dict[str, Any]) -> str:
     return f"""使用者在補充說明中可能提到了具體數字。請**只抽取使用者明確寫出的數字**，對應到下列欄位。

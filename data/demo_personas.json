@@ -103,6 +103,170 @@
         "temporary_wc": 2000000,
         "recovery_months": 6
       }
+    },
+    {
+      "id": "precision_mix_full",
+      "label": "精準機械：設備＋週轉融資配置（資料完整）",
+      "is_customer": true,
+      "literacy_level": "略懂",
+      "category": "長短期融資",
+      "company": {
+        "name": "精準機械股份有限公司",
+        "industry": "金屬製品／機械零件製造",
+        "company_type": "製造工廠",
+        "employees": 15,
+        "revenue_band": "3,000 萬–1 億",
+        "revenue_exact": 40000000,
+        "years_operating": 12,
+        "monthly_fixed_cost": 1500000,
+        "has_loan": true,
+        "loan_principal": 3000000,
+        "loan_rate": 0.03,
+        "loan_monthly_payment": 100000,
+        "cash": 6000000
+      },
+      "answers": {
+        "purpose": "購置資產",
+        "years": 5,
+        "rate": 0.035,
+        "delta_revenue": 12000000,
+        "gross_margin": 0.25
+      },
+      "extra": {
+        "capex": 7000000,
+        "permanent_wc": 0,
+        "temporary_wc": 3000000,
+        "short_term_rate": 0.03,
+        "long_term_rate": 0.035,
+        "long_term_months": 60,
+        "incremental_fixed_cost": 500000,
+        "repayment_preference": "本息平均攤還",
+        "own_funds": 2000000,
+        "recovery_months": 6,
+        "current_capacity": 200000,
+        "utilization_rate": 0.9,
+        "added_capacity": 60000,
+        "expected_orders": 50000,
+        "unit_selling_price": 240,
+        "unit_variable_cost": 180
+      },
+      "l3": {
+        "operating_income": 3200000,
+        "depreciation": 900000,
+        "net_income": 2300000,
+        "interest_expense": 90000,
+        "accounts_receivable": 6600000,
+        "inventory": 4900000,
+        "accounts_payable": 3700000,
+        "current_assets": 18000000,
+        "current_liabilities": 8000000,
+        "total_assets": 32000000,
+        "total_liabilities": 14000000,
+        "total_equity": 18000000,
+        "fs_history_3y": {
+          "2023": 34000000,
+          "2024": 37000000
+        }
+      },
+      "free_text": "",
+      "account_id": "MOCK-001",
+      "synthetic_note": "Phase 3 新增情境的合成測試資料，不代表實際企業資訊。"
+    },
+    {
+      "id": "precision_mix_partial",
+      "label": "精準機械：設備＋週轉融資配置（資料不完整）",
+      "is_customer": true,
+      "literacy_level": "略懂",
+      "category": "長短期融資",
+      "company": {
+        "name": "精準機械股份有限公司",
+        "industry": "金屬製品／機械零件製造",
+        "company_type": "製造工廠",
+        "employees": 15,
+        "revenue_band": "3,000 萬–1 億",
+        "revenue_exact": 40000000,
+        "years_operating": 12,
+        "monthly_fixed_cost": 1500000,
+        "has_loan": true,
+        "loan_principal": 3000000,
+        "loan_rate": 0.03,
+        "loan_monthly_payment": 100000,
+        "cash": 6000000
+      },
+      "answers": {
+        "purpose": "購置資產",
+        "years": 5,
+        "rate": 0.035,
+        "delta_revenue": 12000000,
+        "gross_margin": 0.25
+      },
+      "extra": {
+        "capex": 7000000,
+        "permanent_wc": 0,
+        "temporary_wc": 3000000,
+        "short_term_rate": 0.03,
+        "long_term_rate": 0.035,
+        "long_term_months": 60,
+        "incremental_fixed_cost": 500000,
+        "repayment_preference": "本息平均攤還"
+      },
+      "l3": {},
+      "free_text": "",
+      "account_id": "MOCK-001",
+      "synthetic_note": "Phase 3 新增情境的合成測試資料，不代表實際企業資訊。"
+    },
+    {
+      "id": "studio_equipment",
+      "label": "小日子設計工作室：專業設備買／貸／租／暫緩",
+      "is_customer": true,
+      "literacy_level": "略懂",
+      "category": "購買設備",
+      "company": {
+        "name": "小日子品牌設計工作室",
+        "industry": "設計與行銷服務",
+        "company_type": "一人公司",
+        "employees": 1,
+        "revenue_band": "500 萬以下",
+        "revenue_exact": 3000000,
+        "years_operating": 4,
+        "monthly_fixed_cost": 120000,
+        "has_loan": false,
+        "loan_principal": 0,
+        "loan_rate": 0.03,
+        "loan_monthly_payment": 0,
+        "cash": 800000
+      },
+      "answers": {
+        "capex": 300000,
+        "delta_revenue": 300000,
+        "loan_amount": 240000,
+        "loan_years": 3,
+        "gross_margin": 0.95,
+        "delta_fixed": 60000,
+        "life_years": 3,
+        "loan_rate": 0.035
+      },
+      "extra": {
+        "salvage_value": 60000,
+        "maintenance_cost": 0,
+        "financing_option": [
+          "現金購買",
+          "貸款購買",
+          "租賃"
+        ],
+        "monthly_lease_payment": 8000,
+        "lease_term_months": 36,
+        "lease_deposit": 16000,
+        "lease_deposit_refund": 16000,
+        "lease_maintenance_cost": 0,
+        "lease_end_strategy": "歸還，不再需要",
+        "repayment_preference": "本息平均攤還",
+        "annual_cost_savings": 0,
+        "incremental_nwc_schedule": 0
+      },
+      "free_text": "",
+      "account_id": "MOCK-002",
+      "synthetic_note": "Phase 3 新增情境的合成測試資料：每月新增營收 25,000 元、每月新增營運成本 5,000 元（毛利率 95%：平台與耗材約 5%），購買與租賃皆假設保固涵蓋維護。"
     }
   ]
 }

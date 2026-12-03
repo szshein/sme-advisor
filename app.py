@@ -19,6 +19,7 @@ from content import company_registry
 from content.demo_login import authenticate
 from content.financials import FIELD_LABELS as FS_LABELS, derive as fs_derive, parse_table
 from content.formatting import fmt_money, fmt_pct, fmt_ratio
+from content import advisory
 from content import field_spec as spec
 from content.question_bank import QUESTION_BANK, get_questions, not_applicable
 from content.leads_store import BOOKING_TYPES, TIME_SLOTS, add_lead, deal_amount, new_booking_id, priority, tags
@@ -31,6 +32,7 @@ from engine.capacity import (
     health_light,
 )
 from engine.common import DEFAULTS, existing_operating_cash_flow
+from engine import services as hn_services
 from engine import whatif
 from engine.scenarios import default_trial_amount, loan_trial
 from engine.builder import analyze, complete_assumptions
@@ -40,6 +42,7 @@ from llm.demo import match_persona
 from models.schemas import (
     CATEGORIES, COMPANY_TYPES, REVENUE_BANDS, AssumptionItem, Assumptions, CompanyProfile, IndustryRef,
 )
+from ui import advisory_ui
 from ui import assistant
 from ui import components as ui
 from ui import guides as calc_guides
@@ -295,6 +298,7 @@ def load_persona(persona: Dict[str, Any], jump_to: int) -> None:
     ss.category = persona["category"]
     ss.answers = dict(persona["answers"])
     ss.extra = dict(persona.get("extra", {}))
+    ss.l3 = dict(persona.get("l3", {}))  # Phase 3：資料完整版示範案例附上進階財報資料
     ss.free_text = persona.get("free_text", "")
     ss.confirmed = set(FIN_PROFILE_FIELDS)
     # 示範案例沒有提供的必填新增欄位，視為「不確定」（保留缺值）
@@ -1184,6 +1188,17 @@ def build_assumptions() -> Assumptions:
     return Assumptions(category=ss.category, items=items, free_text=ss.free_text)
 
 
+P3_BASE_KEYS = ("short_term_rate", "long_term_rate", "long_term_months", "gross_margin")
+
+
+def base_fingerprint() -> str:
+    """影響「分析引擎＋AI 報告」的輸入指紋；結果頁補充的資料改變它時，必須重新分析，避免保留過時的報告與快取。"""
+    ss = st.session_state
+    return advisory.fingerprint(ss.category, ss.profile, ss.answers, ss.free_text,
+                                {k: ss.extra.get(k) for k in P3_BASE_KEYS}, (ss.fs or {}).get("gross_margin"),
+                                (ss.fs or {}).get("net_margin"))
+
+
 def compare_options() -> Dict[str, Any]:
     """長短期融資：使用者填了長短期利率或長期期限時，改用使用者的數字比較。"""
     x = st.session_state.extra
@@ -1237,6 +1252,7 @@ def step4() -> None:
         ss.result, ss.report, ss.streamed = result, report, False
         ss.persona_id, ss.bookings, ss.action = persona_id, {}, None
         ss.analysis_no = ss.get("analysis_no", 0) + 1  # 新的分析：互動試算的拉桿回到原本規劃
+        result["input_fp"] = base_fingerprint()
         ss.llm_sources = sources
         go(5)
     except Exception as exc:  # 計算失敗時不讓畫面壞掉
@@ -1656,6 +1672,154 @@ def capacity_panel(result: Dict[str, Any]) -> None:
                    "不代表銀行核貸額度。")
 
 
+def report_tabs(labels: List[str]) -> List[Any]:
+    """報告頁詳細分析分頁。補充資料重新分析後，回到使用者原本所在的分頁（ss.report_tab）。"""
+    want = st.session_state.get("report_tab")
+    default = next((t for t in labels if want and t.startswith(want)), None)  # 標籤可能附帶數量，例如「補充資料解鎖（3）」
+    with st.container(key="report_tabs"):
+        return st.tabs(labels, default=default)
+
+
+def report_summary(result: Dict[str, Any], report: Dict[str, Any]) -> None:
+    """重點摘要：左邊建議的財務策略與假設來源，右邊主要風險與資料可信度。"""
+    ss = st.session_state
+    left, right = st.columns([6, 4], gap="large")
+    with left:
+        if report["strategies"]:
+            ui.section("建議的財務策略")
+            strategies = report["strategies"]
+            if not ss.streamed:
+                flat = [x for s in strategies for x in (s["title"], s["detail"])]
+
+                def render(parts: List[str], cur: bool) -> str:
+                    items = [{"title": parts[2 * i], "detail": parts[2 * i + 1]} for i in range(len(strategies))]
+                    return ui.strategies_html([it for it in items if it["title"]], cur)
+
+                ui.type_out(st.empty(), render, flat)
+            else:
+                st.markdown(ui.strategies_html(strategies), unsafe_allow_html=True)
+
+    with right:
+        ui.section("主要風險提示")
+        if result["warnings"]:
+            order = {"high": 0, "medium": 1, "low": 2}
+            for w in sorted(result["warnings"], key=lambda x: order.get(x["severity"], 3)):
+                sev = w["severity"] if w["severity"] in order else "low"
+                tag = {"high": "高風險", "medium": "中度風險", "low": "低風險"}[sev]
+                ai = ui.source_badge("ai", "AI 檢查") if w.get("by") == "ai" else ""
+                st.markdown(f"<div class='warn {sev}'><div class='t'>{ui.icons.svg('alert', 18)}{ui.esc(w['title'])}</div>"
+                            f"<div class='small' style='margin-bottom:4px'>{tag} {ai}</div>"
+                            f"<div class='muted'>{ui.term(w['explanation'])}</div></div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='warn low'><div class='t'>{ui.icons.svg('check-circle', 18)}沒有發現明顯的風險</div></div>",
+                        unsafe_allow_html=True)
+
+        cred = result["credibility"]
+        notes_html = "".join(f"<li>{ui.term(n)}</li>" for n in cred["notes"])
+        st.markdown(f"<div class='card hn-cred-card'><div class='cred'><div class='score'>{int(cred['score'])}</div>"
+                    f"<div><b>資料{ui.term('可信度')}：{ui.esc(cred['level'])}</b><div class='lv'>滿分 100</div></div></div>"
+                    f"<div class='hn-bar'><i style='width:{max(0, min(100, int(cred['score'])))}%'></i></div>"
+                    f"<ul class='muted' style='margin:12px 0 0 0;padding-left:18px;font-size:14px'>{notes_html}</ul></div>",
+                    unsafe_allow_html=True)
+
+        with st.expander("本次使用的假設與來源", icon=":material/list_alt:"):
+            src_label = {"user": "您輸入", "default": "系統預設", "llm": "AI 推斷"}
+            rows_html = "".join(
+                f"<tr><td>{ui.esc(a['label'])}</td><td>{ui.esc(fmt_assumption(k, a['value']))}</td>"
+                f"<td><span class='src {ui.esc(a['source'])}'>"
+                f"{'系統假設（您勾選不確定）' if 'q:' + k in ss.unsure and a['source'] == 'default' else src_label.get(a['source'], '')}</span>"
+                + (f"<div class='small'>依據：「{ui.esc(a['evidence'])}」</div>" if a.get("evidence") else "")
+                + "</td></tr>"
+                for k, a in result["assumptions"].items())
+            st.markdown(f"<div style='overflow-x:auto'><table class='hn-table'><tr><th>項目</th><th>數值</th><th>來源</th></tr>"
+                        f"{rows_html}</table></div>", unsafe_allow_html=True)
+            gaps = [spec.label(f) for f in sorted(ss.unsure) if f in spec.FIELDS and spec.FIELDS[f].get("unsure") == "missing"]
+            assumed = [spec.label(f) for f in sorted(ss.unsure)
+                       if f in spec.FIELDS and spec.FIELDS[f].get("unsure") not in (None, "missing")]
+            if assumed:
+                st.caption("以下資料您勾選不確定，已依題目說明的方式假設：" + "、".join(assumed) + "。")
+            if "annual_revenue" in ss.unsure:
+                st.caption("年營收：您勾選不確定，以年營收區間中位數估計。")
+            if gaps:
+                st.caption("以下資料暫時無法提供，已保留缺值、未代入任何數字：" + "、".join(gaps) + "。")
+            st.caption(disclaimers.ASSUMPTION_NOTICE)
+
+
+def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_comparison: bool) -> None:
+    """情境與現金流分頁：（長短期比較）→ 營運目標 → 三情境 → 現金水位 → 存款走勢 → 敏感度。
+    製造業融資情境的長短期比較改由「資金配置建議」分頁的混合配置取代，所以不顯示舊表。"""
+    ss = st.session_state
+    cmp = result.get("comparison") if include_comparison else None
+    if cmp:
+        ui.section("短期週轉 vs. 長期貸款")
+        rows = [("每月還款", fmt_money(cmp["short"]["monthly_payment"]), fmt_money(cmp["long"]["monthly_payment"])),
+                ("總利息", fmt_money(cmp["short"]["total_interest"]), fmt_money(cmp["long"]["total_interest"])),
+                ("DSCR（最低年度）", fmt_ratio(cmp["short"]["dscr"]), fmt_ratio(cmp["long"]["dscr"])),
+                ("24 個月最低現金", fmt_money(cmp["short"]["min_cash"]), fmt_money(cmp["long"]["min_cash"]))]
+        rec = "<span class='hn-tag'>建議</span>"
+        body = "".join(f"<tr><td>{ui.esc(a)}</td><td>{ui.esc(b)}</td><td>{ui.esc(c)}</td></tr>" for a, b, c in rows)
+        st.markdown(
+            f"<div class='card hn-cmp' style='overflow-x:auto'><table class='hn-table'>"
+            f"<tr><th>項目</th><th>短期週轉（1 年，{fmt_pct(cmp['short']['rate'])}） {rec if cmp['recommend'] == 'short' else ''}</th>"
+            f"<th>長期貸款（{cmp['long']['years']:.0f} 年，{fmt_pct(cmp['long']['rate'])}） {rec if cmp['recommend'] == 'long' else ''}</th></tr>"
+            f"{body}</table><div class='muted' style='margin-top:10px'>{ui.esc(cmp['reason'])}</div></div>",
+            unsafe_allow_html=True)
+
+    # 營運目標（增聘、擴廠、購買設備）
+    targets_panel(result)
+
+    # 三情境比較
+    ui.section("三情境比較", "樂觀、基準、悲觀三種假設下的結果。")
+    smetrics = ui.scenario_metrics(result)
+    for col, mid in zip(st.columns(len(smetrics)), smetrics):
+        with col:
+            st.plotly_chart(ui.scenario_chart(result, mid), use_container_width=True, config=ui.CHART_CONFIG)
+    notes = report["scenario_notes"]
+    cols = st.columns(3)
+    for col, s in zip(cols, ("optimistic", "base", "pessimistic")):
+        col.markdown(f"<div class='scn'><b><span class='sw' style='background:{ui.SCENARIO_COLORS[s]}'></span>"
+                     f"{ui.SCENARIO_LABELS[s]}</b>{ui.term(notes[s])}</div>", unsafe_allow_html=True)
+
+    # 現金水位與存款走勢：寬螢幕並排（手機自動上下堆疊）
+    has_balance = bool(ss.authorized and ss.account_id)
+    cash_col, bal_col = st.columns(2, gap="large") if has_balance else (st.container(), None)
+    with cash_col:
+        ui.section("未來 24 個月現金水位")
+        st.plotly_chart(ui.cash_chart(result), use_container_width=True, config=ui.CHART_CONFIG)
+        cash, pcash = result["base"]["cash"], result["scenarios"]["pessimistic"]["cash"]
+
+        def low(c: Dict[str, Any]) -> str:
+            return "目前即為最低點" if c["min_month"] == 0 else f"第 {c['min_month']} 個月最低，約 {fmt_money(c['min_cash'])}"
+
+        risk = pcash["first_below_month"] is not None
+        msg = f"基準情境{low(cash)}；悲觀情境{low(pcash)}。安全水位 {fmt_money(cash['safety_level'])}。"
+        if risk:
+            st.markdown(f"<div class='warn high'><div class='t'>{ui.icons.svg('alert', 18)}悲觀情境下，第 {pcash['first_below_month']} 個月"
+                        f"現金會低於安全水位</div><div class='muted'>{ui.esc(msg)}</div></div>", unsafe_allow_html=True)
+        else:
+            ui.chart_note(msg + "資料來源：您的輸入與產業參考值，由本系統財務引擎計算。")
+
+    # 強化版：授權後才有的歷史存款走勢
+    if bal_col is not None:
+        with bal_col:
+            acc = load_accounts()[ss.account_id]
+            ui.section("近 12 個月存款餘額", "授權帳戶資料（展示用虛構資料）。")
+            st.plotly_chart(ui.balance_chart(acc["balance_12m"], result["base"]["cash"]["safety_level"]),
+                            use_container_width=True, config=ui.CHART_CONFIG)
+            bal = acc["balance_12m"]
+            ui.chart_note(f"過去 12 個月存款介於 {fmt_money(min(bal))} 到 {fmt_money(max(bal))}。{disclaimers.MOCK_DATA_NOTICE}")
+
+    # 敏感度
+    sens = result["sensitivity"]
+    if sens["rows"]:
+        ui.section("哪個假設影響最大？", f"各項假設上下變動 20% 時，{ui.metric_name(sens['target'])}的變化。")
+        st.plotly_chart(ui.tornado_chart(result), use_container_width=True, config=ui.CHART_CONFIG)
+        zero = [r["variable"] for r in sens["rows"] if r["impact"] == 0]
+        if zero:
+            ui.chart_note(f"「{'、'.join(zero)}」不影響{ui.metric_name(sens['target'])}，因此未列出。")
+
+
+
 def step5() -> None:
     ss = st.session_state
     result, report = ss.result, ss.report
@@ -1688,172 +1852,63 @@ def step5() -> None:
                 st.markdown(f"- **{mid.upper()}**：{FORMULAS.get(mid, '')}")
             st.caption(disclaimers.ASSUMPTION_NOTICE)
 
-    main, side = st.columns([7, 3], gap="large")
-    with main:
-        # 融資：長短期比較
-        cmp = result.get("comparison")
-        if cmp:
-            ui.section("短期週轉 vs. 長期貸款")
-            rows = [("每月還款", fmt_money(cmp["short"]["monthly_payment"]), fmt_money(cmp["long"]["monthly_payment"])),
-                    ("總利息", fmt_money(cmp["short"]["total_interest"]), fmt_money(cmp["long"]["total_interest"])),
-                    ("DSCR（最低年度）", fmt_ratio(cmp["short"]["dscr"]), fmt_ratio(cmp["long"]["dscr"])),
-                    ("24 個月最低現金", fmt_money(cmp["short"]["min_cash"]), fmt_money(cmp["long"]["min_cash"]))]
-            rec = "<span class='hn-tag'>建議</span>"
-            body = "".join(f"<tr><td>{ui.esc(a)}</td><td>{ui.esc(b)}</td><td>{ui.esc(c)}</td></tr>" for a, b, c in rows)
-            st.markdown(
-                f"<div class='card hn-cmp' style='overflow-x:auto'><table class='hn-table'>"
-                f"<tr><th>項目</th><th>短期週轉（1 年，{fmt_pct(cmp['short']['rate'])}） {rec if cmp['recommend'] == 'short' else ''}</th>"
-                f"<th>長期貸款（{cmp['long']['years']:.0f} 年，{fmt_pct(cmp['long']['rate'])}） {rec if cmp['recommend'] == 'long' else ''}</th></tr>"
-                f"{body}</table><div class='muted' style='margin-top:10px'>{ui.esc(cmp['reason'])}</div></div>",
-                unsafe_allow_html=True)
+    scen = advisory.scenario_of(result)
 
-        # 營運目標（增聘、擴廠、購買設備）
-        targets_panel(result)
+    # 3. 重點摘要：建議的財務策略｜主要風險與資料可信度（並排，讀完就知道要做什麼、要注意什麼）
+    report_summary(result, report)
 
-        # 3. 三情境比較
-        ui.section("三情境比較", "樂觀、基準、悲觀三種假設下的結果。")
-        smetrics = ui.scenario_metrics(result)
-        for col, mid in zip(st.columns(len(smetrics)), smetrics):
-            with col:
-                st.plotly_chart(ui.scenario_chart(result, mid), use_container_width=True, config=ui.CHART_CONFIG)
-        notes = report["scenario_notes"]
-        cols = st.columns(3)
-        for col, s in zip(cols, ("optimistic", "base", "pessimistic")):
-            col.markdown(f"<div class='scn'><b><span class='sw' style='background:{ui.SCENARIO_COLORS[s]}'></span>"
-                         f"{ui.SCENARIO_LABELS[s]}</b>{ui.term(notes[s])}</div>", unsafe_allow_html=True)
+    # 4. 詳細分析：依情境分頁，避免整頁過長；所有分頁都會渲染（下載內容與拉桿狀態不會因切換而遺失）
+    exports: List[Dict[str, Any]] = []
+    if ss.pop("p3_rerun_msg", False):
+        st.toast("已依補充資料重新分析，報告、建議與下載內容皆已更新。", icon=":material/refresh:")
+    if scen == advisory.MFG_FINANCE:
+        exports = phase3_manufacturing(result)
+    elif scen == advisory.ONE_PERSON_ACQ:
+        exports = phase3_one_person(result)
+    else:
+        labels = ["分析總覽", "如果……會怎樣？"]
+        if result["category"] == "購買設備":
+            labels.append("設備取得方式")
+        if result["kind"] == "financing":
+            labels.append("借款負擔能力")
+        tabs = dict(zip(labels, report_tabs(labels)))
+        with tabs["分析總覽"]:
+            report_overview(result, report, include_comparison=True)
+        with tabs["如果……會怎樣？"]:
+            # 互動試算：如果情況變了 × 您可以怎麼做（原「貸款試算」併入）
+            ui.section("如果……會怎樣？動手試試看", "拖曳左邊的外部變化與右邊的可控對策，結果由同一套財務引擎即時重算。")
+            whatif_panel(result)
+        if "設備取得方式" in tabs:
+            with tabs["設備取得方式"]:
+                ui.section("設備取得方式比較", "現金購買、貸款購買與租賃的折現總成本與現金水位。")
+                acquisition_panel(result)
+        if "借款負擔能力" in tabs:
+            with tabs["借款負擔能力"]:
+                ui.section("企業借款負擔能力", "依償債能力反推可負擔的月付額與參考本金。")
+                capacity_panel(result)
 
-        # 4. 現金水位
-        ui.section("未來 24 個月現金水位")
-        st.plotly_chart(ui.cash_chart(result), use_container_width=True, config=ui.CHART_CONFIG)
-        cash, pcash = result["base"]["cash"], result["scenarios"]["pessimistic"]["cash"]
-
-        def low(c: Dict[str, Any]) -> str:
-            return "目前即為最低點" if c["min_month"] == 0 else f"第 {c['min_month']} 個月最低，約 {fmt_money(c['min_cash'])}"
-
-        risk = pcash["first_below_month"] is not None
-        msg = f"基準情境{low(cash)}；悲觀情境{low(pcash)}。安全水位 {fmt_money(cash['safety_level'])}。"
-        if risk:
-            st.markdown(f"<div class='warn high'><div class='t'>{ui.icons.svg('alert', 18)}悲觀情境下，第 {pcash['first_below_month']} 個月"
-                        f"現金會低於安全水位</div><div class='muted'>{ui.esc(msg)}</div></div>", unsafe_allow_html=True)
-        else:
-            ui.chart_note(msg + "資料來源：您的輸入與產業參考值，由本系統財務引擎計算。")
-
-        # 強化版：授權後才有的歷史存款走勢
-        if ss.authorized and ss.account_id:
-            acc = load_accounts()[ss.account_id]
-            ui.section("近 12 個月存款餘額", "授權帳戶資料（展示用虛構資料）。")
-            st.plotly_chart(ui.balance_chart(acc["balance_12m"], result["base"]["cash"]["safety_level"]),
-                            use_container_width=True, config=ui.CHART_CONFIG)
-            bal = acc["balance_12m"]
-            ui.chart_note(f"過去 12 個月存款介於 {fmt_money(min(bal))} 到 {fmt_money(max(bal))}。{disclaimers.MOCK_DATA_NOTICE}")
-
-        # 5. 敏感度
-        sens = result["sensitivity"]
-        if sens["rows"]:
-            ui.section("哪個假設影響最大？", f"各項假設上下變動 20% 時，{ui.metric_name(sens['target'])}的變化。")
-            st.plotly_chart(ui.tornado_chart(result), use_container_width=True, config=ui.CHART_CONFIG)
-            zero = [r["variable"] for r in sens["rows"] if r["impact"] == 0]
-            if zero:
-                ui.chart_note(f"「{'、'.join(zero)}」不影響{ui.metric_name(sens['target'])}，因此未列出。")
-
-    with side:
-        # 6. 風險與可信度
-        ui.section("主要風險提示")
-        if result["warnings"]:
-            order = {"high": 0, "medium": 1, "low": 2}
-            for w in sorted(result["warnings"], key=lambda x: order.get(x["severity"], 3)):
-                sev = w["severity"] if w["severity"] in order else "low"
-                tag = {"high": "高風險", "medium": "中度風險", "low": "低風險"}[sev]
-                ai = ui.source_badge("ai", "AI 檢查") if w.get("by") == "ai" else ""
-                st.markdown(f"<div class='warn {sev}'><div class='t'>{ui.icons.svg('alert', 18)}{ui.esc(w['title'])}</div>"
-                            f"<div class='small' style='margin-bottom:4px'>{tag} {ai}</div>"
-                            f"<div class='muted'>{ui.term(w['explanation'])}</div></div>", unsafe_allow_html=True)
-        else:
-            st.markdown(f"<div class='warn low'><div class='t'>{ui.icons.svg('check-circle', 18)}沒有發現明顯的風險</div></div>",
-                        unsafe_allow_html=True)
-
-        cred = result["credibility"]
-        st.markdown(f"<div class='section-title'>資料{ui.term('可信度')}</div>", unsafe_allow_html=True)
-        notes_html = "".join(f"<li>{ui.term(n)}</li>" for n in cred["notes"])
-        st.markdown(f"<div class='card'><div class='cred'><div class='score'>{int(cred['score'])}</div>"
-                    f"<div><b>{ui.esc(cred['level'])}</b><div class='lv'>滿分 100</div></div></div>"
-                    f"<div class='hn-bar'><i style='width:{max(0, min(100, int(cred['score'])))}%'></i></div>"
-                    f"<ul class='muted' style='margin:12px 0 0 0;padding-left:18px;font-size:14px'>{notes_html}</ul></div>",
-                    unsafe_allow_html=True)
-
-        # 7. 建議的財務策略
-        if report["strategies"]:
-            ui.section("建議的財務策略")
-            strategies = report["strategies"]
-            if not ss.streamed:
-                flat = [x for s in strategies for x in (s["title"], s["detail"])]
-
-                def render(parts: List[str], cur: bool) -> str:
-                    items = [{"title": parts[2 * i], "detail": parts[2 * i + 1]} for i in range(len(strategies))]
-                    return ui.strategies_html([it for it in items if it["title"]], cur)
-
-                ui.type_out(st.empty(), render, flat)
-            else:
-                st.markdown(ui.strategies_html(strategies), unsafe_allow_html=True)
-
-        with st.expander("本次使用的假設與來源", icon=":material/list_alt:"):
-            src_label = {"user": "您輸入", "default": "系統預設", "llm": "AI 推斷"}
-            rows_html = "".join(
-                f"<tr><td>{ui.esc(a['label'])}</td><td>{ui.esc(fmt_assumption(k, a['value']))}</td>"
-                f"<td><span class='src {ui.esc(a['source'])}'>"
-                f"{'系統假設（您勾選不確定）' if 'q:' + k in ss.unsure and a['source'] == 'default' else src_label.get(a['source'], '')}</span>"
-                + (f"<div class='small'>依據：「{ui.esc(a['evidence'])}」</div>" if a.get("evidence") else "")
-                + "</td></tr>"
-                for k, a in result["assumptions"].items())
-            st.markdown(f"<div style='overflow-x:auto'><table class='hn-table'><tr><th>項目</th><th>數值</th><th>來源</th></tr>"
-                        f"{rows_html}</table></div>", unsafe_allow_html=True)
-            gaps = [spec.label(f) for f in sorted(ss.unsure) if f in spec.FIELDS and spec.FIELDS[f].get("unsure") == "missing"]
-            assumed = [spec.label(f) for f in sorted(ss.unsure)
-                       if f in spec.FIELDS and spec.FIELDS[f].get("unsure") not in (None, "missing")]
-            if assumed:
-                st.caption("以下資料您勾選不確定，已依題目說明的方式假設：" + "、".join(assumed) + "。")
-            if "annual_revenue" in ss.unsure:
-                st.caption("年營收：您勾選不確定，以年營收區間中位數估計。")
-            if gaps:
-                st.caption("以下資料暫時無法提供，已保留缺值、未代入任何數字：" + "、".join(gaps) + "。")
-            st.caption(disclaimers.ASSUMPTION_NOTICE)
-
-    # 8. 互動試算：如果情況變了 × 您可以怎麼做（原「貸款試算」併入）
-    ui.section("如果……會怎樣？動手試試看", "拖曳左邊的外部變化與右邊的可控對策，結果由同一套財務引擎即時重算。")
-    whatif_panel(result)
-
-    # 設備取得方式比較（購買設備）
-    if result["category"] == "購買設備":
-        ui.section("設備取得方式比較", "現金購買、貸款購買與租賃的折現總成本與現金水位。")
-        acquisition_panel(result)
-
-    # 借款負擔能力（融資／貸款）
-    if result["kind"] == "financing":
-        ui.section("企業借款負擔能力", "依償債能力反推可負擔的月付額與參考本金。")
-        capacity_panel(result)
-
-    # 9. 適合您的華南方案（仿官網貸款頁；試算數字由 engine.loan_trial 依本次條件計算）
-    ui.heading_center("適合您的華南方案")
-    st.markdown("<p class='hn-sub' style='text-align:center'>依本次分析結果挑選。試算數字由本系統依您的條件計算，"
-                f"利率為{ui.term('示意利率')}，不代表核貸條件。</p>", unsafe_allow_html=True)
-    reasons = {r["product_id"]: r["reason"] for r in report["product_reasons"]}
-    plans = [pid for pid in result["products"] if pid != "advisor_booking"]
-    for rank, pid in enumerate(plans):
-        plan_card(pid, products[pid], reasons.get(pid, ""), result, top=rank == 0)
-    if "advisor_booking" in products:
-        with ui.panel("plan_more"):
-            c1, c2 = st.columns([3, 1.4], vertical_alignment="center")
-            c1.markdown(f"<div class='hn-panel-title'>{ui.icons.svg('handshake', 24)}想知道實際利率與額度？</div>"
-                        f"<p class='hn-panel-desc'>{ui.esc(products['advisor_booking']['summary'])}"
-                        f"實際條件以華南銀行審核結果為準。</p>", unsafe_allow_html=True)
-            if c2.button("預約企業金融顧問", key="plan_cta_advisor", use_container_width=True):
-                ss.action = "預約中小企業顧問"
-                st.rerun()
-
+        # 適合您的華南方案（仿官網貸款頁；試算數字由 engine.loan_trial 依本次條件計算）
+        ui.heading_center("適合您的華南方案")
+        st.markdown("<p class='hn-sub' style='text-align:center'>依本次分析結果挑選。試算數字由本系統依您的條件計算，"
+                    f"利率為{ui.term('示意利率')}，不代表核貸條件。</p>", unsafe_allow_html=True)
+        reasons = {r["product_id"]: r["reason"] for r in report["product_reasons"]}
+        plans = [pid for pid in result["products"] if pid != "advisor_booking"]
+        for rank, pid in enumerate(plans):
+            plan_card(pid, products[pid], reasons.get(pid, ""), result, top=rank == 0)
+        if "advisor_booking" in products:
+            with ui.panel("plan_more"):
+                c1, c2 = st.columns([3, 1.4], vertical_alignment="center")
+                c1.markdown(f"<div class='hn-panel-title'>{ui.icons.svg('handshake', 24)}想知道實際利率與額度？</div>"
+                            f"<p class='hn-panel-desc'>{ui.esc(products['advisor_booking']['summary'])}"
+                            f"實際條件以華南銀行審核結果為準。</p>", unsafe_allow_html=True)
+                if c2.button("預約企業金融顧問", key="plan_cta_advisor", use_container_width=True):
+                    ss.action = "預約中小企業顧問"
+                    st.rerun()
     ss.streamed = True  # 動畫只播一次
 
-    # 10. 進階財務分析入口（L3）
-    advanced_section(result)
+    # 10. 進階財務分析入口（L3）；製造業融資改用逐項資料解鎖（見 phase3_manufacturing）
+    if scen != advisory.MFG_FINANCE:
+        advanced_section(result)
 
     # 11. 接下來：預約顧問（原「行動方案」頁併入報告）
     actions_section(result, report)
@@ -1864,10 +1919,10 @@ def step5() -> None:
             back = ui.back_button("← 修改財務數據", "s5_back")
         name = (result["company"].get("name") or "報告").replace("/", "_")
         stamp = datetime.now().strftime("%Y%m%d")
-        b2.download_button("下載報告（HTML）", data=to_html(result, report, products).encode("utf-8"),
+        b2.download_button("下載報告（HTML）", data=to_html(result, report, products, exports).encode("utf-8"),
                            file_name=f"財務建議報告_{name}_{stamp}.html", mime="text/html", key="dl_html_r5",
                            use_container_width=True)
-        b3.download_button("下載 Markdown", data=to_markdown(result, report, products).encode("utf-8"),
+        b3.download_button("下載 Markdown", data=to_markdown(result, report, products, exports).encode("utf-8"),
                            file_name=f"財務建議報告_{name}_{stamp}.md", mime="text/markdown", key="dl_md_r5",
                            use_container_width=True)
         restart = b5.button("重新開始", key="s5_restart", use_container_width=True)
@@ -1879,6 +1934,116 @@ def step5() -> None:
         st.rerun()
     ui.notice_band("貼心提醒", [disclaimers.REPORT_FOOTER, disclaimers.PLACEHOLDER_NOTICE,
                                 "本服務不會要求您提供網銀帳號密碼，也不會主動推薦您一定要申請貸款。"])
+
+
+# ---------------------------------------------------------------------------
+# Phase 3｜決策深化（製造業融資、一人公司取得資產）
+# ---------------------------------------------------------------------------
+def _book_advisor() -> None:
+    st.session_state.action = "預約中小企業顧問"
+    st.rerun()
+
+
+def p3_save_supplement(vals: Dict[str, Any]) -> None:
+    """結果頁補充資料：依欄位規格存回 ss.l3（進階財報）或 ss.extra（財務數據頁欄位），不重跑前段問卷。
+    會影響分析引擎的欄位（利率、長期期間、毛利率）改變時，自動重新分析並更新 AI 報告與下載內容。"""
+    ss = st.session_state
+    before = base_fingerprint()
+    for fid, val in vals.items():
+        if fid == "fs_history_3y":
+            known = {y: v for y, v in (val or {}).items() if v is not None}
+            if known:
+                ss.l3["fs_history_3y"] = {**(ss.l3.get("fs_history_3y") or {}), **known}
+            continue
+        if val is None:  # 沒填的欄位不寫入（不當成 0）
+            continue
+        if spec.FIELDS.get(fid, {}).get("collect") == "l3":
+            ss.l3[fid] = val
+        else:
+            ss.extra[fid] = val
+        ss.unsure.discard(fid)
+    ss.p3_open = None
+    ss.report_tab = "補充資料解鎖"
+    if base_fingerprint() != before or (ss.result or {}).get("input_fp") not in (None, base_fingerprint()):
+        ss.p3_rerun_msg = True
+        clear_widgets()
+        go(4)
+    st.rerun()
+
+
+def phase3_manufacturing(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """製造業融資：分頁呈現 推薦配置與方案比較｜互動試算｜補充資料解鎖｜同業比較｜情境與現金流，
+    分頁外固定顯示華南金融服務。"""
+    ss = st.session_state
+    advice = advisory.financing_advice(result, ss.extra, ss.l3)
+    cards = advisory.disclosure_cards(result, ss.extra, ss.l3, advice, ss.get("p3_declined"))
+    todo = sum(not c["complete"] for c in cards)
+    unlock_tab = "補充資料解鎖" + (f"（{todo}）" if todo else "")
+    labels = ["資金配置建議", "互動試算", unlock_tab, "同業比較", "情境與現金流"]
+    t_mix, t_whatif, t_unlock, t_peer, t_overview = report_tabs(labels)
+    with t_mix:
+        exports = advisory_ui.render_financing(result, advice)
+        exports += advisory_ui.render_personalized_explanation("financing", advice, ss.literacy)
+    with t_whatif:
+        advisory_ui.render_financing_whatif(result, ss.extra, ss.l3, advice)
+    with t_unlock:
+        exports += advisory_ui.render_disclosure(cards, p3_save_supplement, financials_panel)
+        if ss.get("fs_changed"):
+            st.info("您剛套用了新的財報數字，報告需要重新計算。")
+            if st.button("用新的財報數字重新分析", type="primary", key="p3_rerun_fs"):
+                ss.fs_changed, ss.p3_rerun_msg, ss.report_tab = False, True, "補充資料解鎖"
+                clear_widgets()
+                go(4)
+    with t_peer:
+        trend = next(c for c in cards if c["id"] == "trend").get("result")
+        exports += advisory_ui.render_benchmark(trend)
+    with t_overview:
+        report_overview(result, ss.report, include_comparison=False)
+    c = result["company"]
+    match = hn_services.match_financing(advice["recommended"], advice["status"],
+                                        capex_kind="equipment" if advice["inputs"]["capex"] > 0 else "other",
+                                        employees=int(c.get("employees") or 1), years_operating=float(c.get("years_operating") or 0))
+    exports += advisory_ui.render_services(match, _book_advisor)
+    return exports
+
+
+def phase3_one_person(result: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """一人公司：分頁呈現 取得方式建議｜租購試算｜情境與現金流，分頁外固定顯示華南金融服務或暫不申請。"""
+    ss = st.session_state
+    asset = st.radio("要取得的資產", ["設備", "營業場所／廠房"], horizontal=True, key="p3_asset_type",
+                     help="設備與不動產使用不同模型：不動產的土地不折舊、建物依耐用年限遞減，且不假設增值。")
+    c = result["company"]
+    if asset == "設備":
+        t_rec, t_whatif, t_overview = report_tabs(["取得方式建議", "租購試算", "情境與現金流"])
+        d = advisory.acquisition_advice(result, ss.extra)
+        with t_rec:
+            exports = advisory_ui.render_acquisition(result, d)
+            exports += advisory_ui.render_personalized_explanation("acquisition", d, ss.literacy)
+        with t_whatif:
+            adj = advisory_ui.render_acquisition_whatif(result, ss.extra, d)
+        exports.append({"title": "租購敏感度（目前拉桿設定）", "lines": adj["whatif_lines"]})
+        match = hn_services.match_acquisition(d, employees=int(c.get("employees") or 1),
+                                              years_operating=float(c.get("years_operating") or 0),
+                                              company_type=c.get("company_type", ""))
+    else:
+        t_rec, t_overview = report_tabs(["營業場所比較", "情境與現金流"])
+        with t_rec:
+            exports = advisory_ui.render_premises(result, ss.extra)
+            d = advisory.premises_advice(result, ss.extra, ss.get("p3_premises", {}))
+            if d.get("available"):
+                exports += advisory_ui.render_personalized_explanation("acquisition", d, ss.literacy)
+        if d.get("available") and not d.get("conditional"):
+            match = hn_services.match_acquisition(d, employees=int(c.get("employees") or 1),
+                                                  years_operating=float(c.get("years_operating") or 0))
+        else:
+            match = {"stance": "defer" if d.get("available") else "no_new_finance",
+                     "headline": "資料不足，暫不推薦營業場所相關融資",
+                     "advice": ["營業場所的估值、修繕或租約資料不足時，只提供條件式試算，不做確定性推薦。",
+                                "您仍可以自行預約顧問討論。"], "cards": []}
+    with t_overview:
+        report_overview(result, ss.report, include_comparison=False)
+    exports += advisory_ui.render_services(match, _book_advisor)
+    return exports
 
 
 def plan_trial(result: Dict[str, Any], pid: str) -> Dict[str, Any]:

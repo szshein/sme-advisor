@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import html
 from datetime import datetime
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from content import disclaimers
 from content.formatting import fmt_metric, fmt_money, fmt_pct, fmt_ratio, metric_name
@@ -62,8 +62,13 @@ def _sections(result: Dict[str, Any], report: Dict[str, Any], products: Dict[str
     }
 
 
-def to_markdown(result: Dict[str, Any], report: Dict[str, Any], products: Dict[str, Dict[str, Any]]) -> str:
+def to_markdown(result: Dict[str, Any], report: Dict[str, Any], products: Dict[str, Dict[str, Any]],
+                extra_sections: Optional[List[Dict[str, Any]]] = None) -> str:
+    """extra_sections：Phase 3 深化模組（融資配置、取得方式、同業比較、金融服務）的內容，與畫面同一份計算結果。
+    任一段標示 replaces_products=True 時，以該段的金融服務取代原本的產品清單，避免前後不一致。"""
     s = _sections(result, report, products)
+    extra_sections = extra_sections or []
+    replace_products = any(x.get("replaces_products") for x in extra_sections)
     out: List[str] = [f"# {s['title']}", "", f"產出時間：{s['date']}", "", "## 一句話結論", "",
                       f"**{s['headline']}**（{s['light']}）", "", "## 公司概況", ""]
     out += [f"- {k}：{v}" for k, v in s["company"]]
@@ -87,7 +92,15 @@ def to_markdown(result: Dict[str, Any], report: Dict[str, Any], products: Dict[s
     out += [f"- {n}" for n in cred["notes"]]
     out += [""] + ([f"- ⚠️ **{t}**：{e}" for t, e in s["warnings"]] or ["- 沒有發現明顯的風險警示"])
     out += ["", "## 建議的財務策略", ""] + [f"{i}. **{t}**：{d}" for i, (t, d) in enumerate(s["strategies"], 1)]
-    out += ["", "## 適合您的華南服務", ""] + [f"- **{n}**：{r}（下一步：{c}）" for n, r, c in s["products"]]
+    if not replace_products:
+        out += ["", "## 適合您的華南服務", ""] + [f"- **{n}**：{r}（下一步：{c}）" for n, r, c in s["products"]]
+    for x in extra_sections:
+        out += ["", f"## {x['title']}", ""]
+        if x.get("head"):
+            out += ["| " + " | ".join(x["head"]) + " |", "|" + "---|" * len(x["head"])]
+            out += ["| " + " | ".join(str(c) for c in r) + " |" for r in x.get("rows", [])]
+            out += [""]
+        out += [f"- {line}" for line in x.get("lines", [])]
     out += ["", "## 本次使用的假設", "", "| 項目 | 數值 | 來源 |", "|---|---|---|"]
     out += [f"| {n} | {v} | {src} |" for n, v, src in s["assumptions"]]
     out += ["", "---", "", disclaimers.REPORT_FOOTER, "", disclaimers.PLACEHOLDER_NOTICE, "", disclaimers.ASSUMPTION_NOTICE, ""]
@@ -111,8 +124,11 @@ li{margin:4px 0}
 """
 
 
-def to_html(result: Dict[str, Any], report: Dict[str, Any], products: Dict[str, Dict[str, Any]]) -> str:
+def to_html(result: Dict[str, Any], report: Dict[str, Any], products: Dict[str, Dict[str, Any]],
+            extra_sections: Optional[List[Dict[str, Any]]] = None) -> str:
     s = _sections(result, report, products)
+    extra_sections = extra_sections or []
+    replace_products = any(x.get("replaces_products") for x in extra_sections)
     e = html.escape
 
     def table(head: List[str], rows: List[List[str]]) -> str:
@@ -147,8 +163,12 @@ def to_html(result: Dict[str, Any], report: Dict[str, Any], products: Dict[str, 
               ul([f"⚠️ <b>{e(t)}</b>：{e(x)}" for t, x in s["warnings"]] or ["沒有發現明顯的風險警示"]),
               "<h2>建議的財務策略</h2>",
               "<ol>" + "".join(f"<li><b>{e(t)}</b>：{e(d)}</li>" for t, d in s["strategies"]) + "</ol>",
-              "<h2>適合您的華南服務</h2>",
-              ul([f"<b>{e(n)}</b>：{e(r)}（下一步：{e(c)}）" for n, r, c in s["products"]]),
+              *([] if replace_products else ["<h2>適合您的華南服務</h2>",
+                                              ul([f"<b>{e(n)}</b>：{e(r)}（下一步：{e(c)}）" for n, r, c in s["products"]])]),
+              *[part for x in extra_sections for part in (
+                  f"<h2>{e(x['title'])}</h2>",
+                  table(x["head"], x.get("rows", [])) if x.get("head") else "",
+                  ul([e(str(line)) for line in x.get("lines", [])]) if x.get("lines") else "")],
               "<h2>本次使用的假設</h2>", table(["項目", "數值", "來源"], [list(x) for x in s["assumptions"]]),
               f"<div class='foot'>{e(disclaimers.REPORT_FOOTER)}<br>{e(disclaimers.PLACEHOLDER_NOTICE)}<br>"
               f"{e(disclaimers.ASSUMPTION_NOTICE)}</div>"]

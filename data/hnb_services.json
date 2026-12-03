@@ -1,0 +1,122 @@
+{
+  "metadata": {
+    "source_verified_date": "2026-12-03",
+    "note": "official_information 只摘錄華南銀行官網公開頁面的文字；illustrative_terms 為本系統依分析結果計算的示意試算，不是銀行報價或核貸條件。",
+    "sitemap": "https://card.hncb.com.tw/wps/portal/HNCB/sitemap"
+  },
+  "services": [
+    {
+      "product_id": "hn_working_capital",
+      "display_name": "週轉金貸款",
+      "provider": "華南商業銀行",
+      "product_type": "short_term_loan",
+      "official_url": "https://card.hncb.com.tw/wps/portal/HNCB/cor_finance/loan/corp_loan/working_capital_loan",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["temporary_wc"],
+      "official_information": [
+        "協助企業在日常營業過程中，快速取得一年以內短期營運資金。",
+        "相關項目：國內應付帳款週轉金貸款、國內信用狀貸款、透支、墊付國內票款。",
+        "本行保有最終核貸權。"
+      ],
+      "eligibility_notes": "官網未列出額度、利率與期限細節，需洽華南銀行營業單位確認。",
+      "verification_status": "official_name_verified"
+    },
+    {
+      "product_id": "hn_equipment_loan",
+      "display_name": "中長期融資－購置機器設備貸款",
+      "provider": "華南商業銀行",
+      "product_type": "long_term_loan",
+      "official_url": "https://card.hncb.com.tw/wps/portal/HNCB/cor_finance/loan/corp_loan/long_term_financing",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["capex_equipment"],
+      "official_information": [
+        "供國內廠商採購具有整體性或獨立性之全新機器設備。",
+        "本行保有最終核貸權。"
+      ],
+      "eligibility_notes": "官網未列出額度、利率與期限細節；二手設備是否適用需洽詢。",
+      "verification_status": "official_name_verified"
+    },
+    {
+      "product_id": "hn_mid_long_term",
+      "display_name": "中長期融資－中長期（擔保）貸款",
+      "provider": "華南商業銀行",
+      "product_type": "long_term_loan",
+      "official_url": "https://card.hncb.com.tw/wps/portal/HNCB/cor_finance/loan/corp_loan/long_term_financing",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["permanent_wc", "capex_other"],
+      "official_information": [
+        "協助企業投資或建立中長期營運資金之計劃。",
+        "本行保有最終核貸權。"
+      ],
+      "eligibility_notes": "名稱含「擔保」，擔保品條件需洽詢；官網未列出額度與利率。",
+      "verification_status": "official_name_verified"
+    },
+    {
+      "product_id": "hn_business_premises",
+      "display_name": "中長期融資－購置自用營業場所貸款",
+      "provider": "華南商業銀行",
+      "product_type": "long_term_loan",
+      "official_url": "https://card.hncb.com.tw/wps/portal/HNCB/cor_finance/loan/corp_loan/long_term_financing",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["capex_premises"],
+      "official_information": [
+        "供工商企業購買自用營業場所，以拓展業務或改善營業環境需要。",
+        "本行保有最終核貸權。"
+      ],
+      "eligibility_notes": "官網未列出成數、期限與利率，需洽詢。",
+      "verification_status": "official_name_verified"
+    },
+    {
+      "product_id": "hn_factory_loan",
+      "display_name": "廠房貸款專區",
+      "provider": "華南商業銀行",
+      "product_type": "long_term_loan",
+      "official_url": "https://card.hncb.com.tw/wps/portal/HNCB/cor_finance/loan/corp_loan/factory",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["capex_factory"],
+      "official_information": [
+        "適用對象：中小企業（不含獨資、合夥），且無信用不良情形者。",
+        "貸款用途：新購置可依「工廠管理輔導法」申請許可或登記之自用廠房；既有自用廠房轉貸至本行（包含購置廠房、週轉金）。",
+        "貸款成數：貸款金額以本行鑑估價與買賣價孰低，最高 8 成核貸。",
+        "貸款期間：最長 20 年。",
+        "本行保有核貸與否之權利，實際貸款利率及金額以最後核准時為準。"
+      ],
+      "eligibility_notes": "不含獨資、合夥；廠房需可依工廠管理輔導法申請許可或登記。",
+      "verification_status": "official_terms_quoted"
+    },
+    {
+      "product_id": "hn_phoenix_loan",
+      "display_name": "微型創業鳳凰貸款",
+      "provider": "華南商業銀行（勞動部微型創業鳳凰貸款）",
+      "product_type": "policy_loan",
+      "official_url": "https://www.hncb.com.tw/wps/portal/HNCB/per_finance/loan/business/mini_phoenix_loan",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["capex_equipment", "capex_premises", "temporary_wc", "permanent_wc"],
+      "official_information": [
+        "適用對象：未滿 45 歲之成年女性或年滿 45 歲至 65 歲者、或 65 歲以下且設籍於離島之成年人，3 年內曾參與政府創業研習課程至少 18 小時並經創業諮詢輔導，所營事業員工數（不含負責人）未滿 5 人，且依法設立登記（或稅籍登記）未超過 5 年等條件。",
+        "金額：依法設立登記者最高新台幣 200 萬元（免辦登記並辦有稅籍登記者最高 50 萬元）。",
+        "利率：每次貸款期間前 2 年免息，第 3 年起按中華郵政二年期定期儲金機動利率加年息 0.575% 機動計息（特殊身分者另有規定）。",
+        "用途：購置或租用廠房、營業場所、機器、設備或營運週轉金。",
+        "期間：最長不超過 7 年。",
+        "擔保及保證：須移送中小企業信用保證基金保證；經本行同意提供擔保品者得免。"
+      ],
+      "eligibility_notes": "資格取決於負責人年齡、性別、創業課程時數與事業設立年數，本系統無法判斷，需由負責人自行確認並洽詢。",
+      "verification_status": "official_terms_quoted"
+    },
+    {
+      "product_id": "hn_leasing",
+      "display_name": "華南金融集團租賃相關服務諮詢（華南國際租賃）",
+      "provider": "華南國際租賃股份有限公司（華南商業銀行百分之百持股之子公司，為不同法人）",
+      "product_type": "leasing_consultation",
+      "official_url": "https://card.hncb.com.tw/wps/portal/HNCB/about-hn/hnfhc/huanan_leasing",
+      "source_verified_date": "2026-12-03",
+      "eligible_use": ["lease"],
+      "official_information": [
+        "華南國際租賃股份有限公司為華南商業銀行百分之百持股之子公司，提供融資租賃等相關業務。",
+        "營業項目：租賃業務、分期付款買賣業務及應收帳款受讓業務等。"
+      ],
+      "eligibility_notes": "尚未確認具體設備租賃商品與條件，本系統未取得租賃報價，僅提供諮詢入口。",
+      "verification_status": "provider_verified_terms_unverified"
+    }
+  ]
+}

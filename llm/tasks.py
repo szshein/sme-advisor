@@ -122,6 +122,41 @@ def select_questions(category: str, known: Dict[str, Any], literacy: str, memo: 
                 lambda: [{"id": q["id"], "text": q["text"]} for q in fallback_questions(category)])
 
 
+def post_intake_questions(candidates: List[Dict[str, Any]], raw: Dict[str, Any]) -> List[Dict[str, str]]:
+    """AI 只能排序與改寫：id 必須在候選題中；漏掉的候選題依規則順序補回（是否必要由規則決定，不由 AI 決定）。"""
+    by_id = {q["id"]: q for q in candidates}
+    picks: List[Dict[str, str]] = []
+    for item in raw.get("questions", []):
+        qid = item.get("id")
+        if qid not in by_id or any(p["id"] == qid for p in picks):
+            continue
+        text = (item.get("rephrased_text") or "").strip()
+        if not text or re.search(r"\d", text) or len(text) > 40:
+            text = by_id[qid]["text"]
+        picks.append({"id": qid, "text": text})
+    if not picks:
+        raise ValueError("AI 沒有回傳可用的題目")
+    picks += [{"id": q["id"], "text": q["text"]} for q in candidates if q["id"] not in {p["id"] for p in picks}]
+    if candidates and candidates[-1]["id"] == "cash_debt":  # 公司財務現況固定放最後（與已知資料摘要相鄰）
+        picks = [p for p in picks if p["id"] != "cash_debt"] + [p for p in picks if p["id"] == "cash_debt"]
+    return picks
+
+
+def select_intake_questions(scenario: str, context: Dict[str, Any], candidates: List[Dict[str, Any]], literacy: str,
+                            memo: Optional[Dict[str, Any]], persona_id: Optional[str], demo_mode: bool) -> Result:
+    """自適應問卷：規則決定候選題（只含尚未取得的核心問題），AI 排序並依熟悉程度改寫；
+    AI 無法使用時使用規則式題目原文。候選題少於 2 題時不呼叫 AI。"""
+    rule = [{"id": q["id"], "text": q["text"]} for q in candidates]
+    if len(candidates) < 2:
+        return rule, "rule"
+    return _run("intake_questions", memo, _key(scenario, context, [q["id"] for q in candidates], literacy), persona_id,
+                demo_mode,
+                lambda: call_json(prompts.intake_prompt(scenario, context, candidates, literacy), QuestionsOut,
+                                  timeout=15).model_dump(),
+                lambda raw: post_intake_questions(candidates, raw),
+                lambda: rule)
+
+
 # ---------------------------------------------------------------------------
 # 6.3 假設抽取
 # ---------------------------------------------------------------------------

@@ -171,7 +171,22 @@ Streamlit 沒有關閉 popover 的 API；載入示範案例時 `menu_ver` 加 1�
 
 `ui/assets/logo-hncb.png`（彩色）、`logo-hncb-inverse.png`（反白）取自華南銀行官網公開頁面，經團隊同意用於本黑客松原型。商標權屬華南商業銀行；正式上線或對外發布前，應依華南品牌規範重新確認。
 
-## 9. 截圖
+## 9. Phase 3 決策深化元件（`ui/advisory_ui.py`）
+
+沿用既有 token 與元件，不新增色彩；新增樣式一律 `p3-` 開頭（`ui/style.css` 最後一段）。
+
+| 元件 | 說明 |
+|---|---|
+| 決策結論卡 `_decision()` | 沿用 `.warn low／medium／high`：先給結論（建議／條件式／不建議），再列理由 |
+| 方案比較表 `.p3-plan-table` | 項目在列、方案在欄；手機版字級 13px、可橫向捲動 |
+| 解鎖卡片 `st.container(key="p3_card_<id>")` | 完整度長條沿用 `.hn-bar`；已取得／尚缺少用 `.p3-chip.have／.miss`；模糊占位 `.p3-blur` 只有示意長條，**不放任何數字**；按鈕在模糊區之外 |
+| 已提供的分析 `.p3-done` | 灰底列，綠色勾號 |
+| 金融服務卡 `st.container(key="p3_svc_<id>")` | 沿用方案卡 `.hn-plan-head／.hn-plan-why／.hn-plan-trial`；左側官網資訊（含查證日期與連結），右側示意試算 |
+| 圖表 | 長條、折線沿用既有圖表色：推薦／建議 `#B3000E`、基準 `#42515B`、短期 `#B69A60`、自有資金與同業 `#9AA5AE`、安全水位虛線 `#A15C00` |
+
+## 10. 截圖
+
+`docs/screenshots/phase3/`：Phase 3 新增 Demo 的報告頁（1440px、390px）。
 
 `docs/screenshots/after/`：2026-12-02 合併後重新截圖（1440px 桌面、390px 手機），命名 `after_<頁面>_<寬度>.png`。
 `docs/screenshots/before/`：改版前原始畫面。
