@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from typing import Any, Dict, List, Optional
 
 from content.field_spec import MANUFACTURING
@@ -178,11 +179,17 @@ def trend_analysis(result: Dict[str, Any], extra: Dict[str, Any], l3: Dict[str, 
         return {"available": False, "text": "目前沒有此產業的可比較樣本，暫停同業比較。"}
     v = values(result, extra, l3)
     hist = {y: float(x) for y, x in (v.get("fs_history_3y") or {}).items() if isinstance(x, (int, float))}
+    if any(y not in hist or not math.isfinite(hist[y]) or hist[y] <= 0 for y in ("2023", "2024")):
+        return {"available": False, "text": "同業比較需要大於 0 的 2023、2024 年營收，請補充或修正後再試。"}
     hist["2025"] = float(c["annual_revenue"])
     cap_rev = None
     if disclosure.status("expansion", v)["complete"]:
         cap_rev = disclosure.expansion(v)["incremental_revenue"]
-    proj = benchmark.revenue_projection(hist, result["params"].get("delta_revenue") or 0.0, capacity_revenue=cap_rev)
+    try:
+        proj = benchmark.revenue_projection(hist, result["params"].get("delta_revenue") or 0.0, capacity_revenue=cap_rev)
+        peers = benchmark.peer_revenue_index()
+    except (OSError, ValueError, KeyError, ZeroDivisionError):
+        return {"available": False, "text": "同業示意資料目前無法載入，其他分析不受影響，請稍後再試。"}
     rec = advice.get("recommended")
     gm = _num(extra.get("gross_margin")) or result["industry"].get("gross_margin")
     current = disclosure.company_metrics(v, c["annual_revenue"], gm,
@@ -203,7 +210,7 @@ def trend_analysis(result: Dict[str, Any], extra: Dict[str, Any], l3: Dict[str, 
             worse.append(benchmark.METRICS[m][0])
     if current.get("debt_ratio") is not None and after.get("debt_ratio") is not None and after["debt_ratio"] > current["debt_ratio"]:
         worse.append(benchmark.METRICS["debt_ratio"][0])
-    return {"available": True, "projection": proj, "peers": benchmark.peer_revenue_index(),
+    return {"available": True, "projection": proj, "peers": peers,
             "position_now": benchmark.position(current), "position_after": benchmark.position(after),
             "worse": worse, "disclaimer": benchmark.DISCLAIMER}
 

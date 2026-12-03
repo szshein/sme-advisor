@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Callable, Dict, List, Optional
 
 from engine.capacity import financial_health
@@ -63,7 +64,14 @@ ANALYSES: Dict[str, Dict[str, Any]] = {
 def _known(v: Dict[str, Any], fid: str) -> bool:
     x = v.get(fid)
     if fid == "fs_history_3y":
-        return isinstance(x, dict) and sum(1 for y in ("2023", "2024") if isinstance(x.get(y), (int, float))) == 2
+        # 同業趨勢需要兩個有效基期；0、負數、NaN 或無限值都不能作為營收指數分母。
+        return isinstance(x, dict) and all(
+            isinstance(x.get(y), (int, float))
+            and not isinstance(x.get(y), bool)
+            and math.isfinite(float(x[y]))
+            and float(x[y]) > 0
+            for y in ("2023", "2024")
+        )
     if fid == "funding_uses":
         return all(isinstance(v.get(k), (int, float)) for k in ("capex", "permanent_wc", "temporary_wc"))
     if fid == "recovery_months":  # 沒有暫時周轉金時不需要

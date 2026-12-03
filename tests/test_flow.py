@@ -1,4 +1,4 @@
-"""畫面流程測試（Streamlit AppTest）：五步驟流程、必填檢查、不確定選項、推算欄位、報告區塊。"""
+"""畫面流程測試（Streamlit AppTest）：五步驟流程、必填檢查、利率參考值、推算欄位、報告區塊。"""
 import builtins
 import re
 import sys
@@ -89,23 +89,32 @@ def test_no_need_fields_hidden():
         assert not q or q not in labels
 
 
-def test_strict_required_has_no_unsure_box():
+def test_required_fields_have_no_skip_box_except_rate_reference_choice():
     at = run(3, "購買設備")
     unsure_keys = {c.key for c in at.checkbox}
-    assert "w_u_q_capex" not in unsure_keys and "w_u_q_delta_revenue" not in unsure_keys  # 引擎必須用到
-    assert "w_u_q_gross_margin" in unsure_keys  # 有揭露的建議值可用
+    assert "w_u_q_capex" not in unsure_keys and "w_u_q_delta_revenue" not in unsure_keys
+    assert "w_u_q_gross_margin" not in unsure_keys
+
+    financing = run(3, "長短期融資")
+    choices = {c.key: c.label for c in financing.checkbox}
+    assert choices["w_u_x_short_term_rate"] == "我目前沒有預期利率，使用華南銀行融資試算參考利率"
+    assert choices["w_u_x_long_term_rate"] == "我目前沒有預期利率，使用華南銀行融資試算參考利率"
 
 
-def test_unsure_question_uses_labelled_default():
-    answers = {"headcount": 1, "monthly_salary": 40_000, "revenue_per_person": 90_000}
-    at = run(3, "增聘人員", **filled("增聘人員", answers, {"employment_type": "全職"}))
-    at.checkbox(key="w_u_q_gross_margin").check().run()  # 勾「不確定／暫時無法提供」
+def test_rate_reference_choice_uses_disclosed_defaults():
+    extra = {"capex": 0, "permanent_wc": 500_000, "temporary_wc": 1_000_000, "recovery_months": 6,
+             "repayment_preference": "本息平均攤還"}
+    state = filled("長短期融資", {"purpose": "週轉"}, extra)
+    state["unsure"] = {"short_term_rate", "long_term_rate"}
+    at = run(3, "長短期融資", **state)
+    assert at.checkbox(key="w_u_x_short_term_rate").value is True
+    assert at.checkbox(key="w_u_x_long_term_rate").value is True
     button(at, "產生分析報告 →").click().run()
     if at.session_state.step == 4:
         at.run()
     assert at.session_state.step == 5
-    assert at.session_state.result["assumptions"]["gross_margin"]["source"] == "default"
-    assert "系統假設（您勾選不確定）" in text(at)
+    assert at.session_state.result["comparison"]["short"]["rate"] == pytest.approx(0.03)
+    assert at.session_state.result["comparison"]["long"]["rate"] == pytest.approx(0.035)
 
 
 def test_financing_amount_is_sum_of_uses_and_user_rate_used():

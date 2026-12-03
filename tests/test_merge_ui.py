@@ -1,6 +1,6 @@
-"""合併 UI/UX 改版後的畫面行為：補充財務數據開關收合後不遺失答案、「不會算？」計算機帶入、展示工具選單載入案例後收合。
+"""合併 UI/UX 改版後的畫面行為：補充財務數據開關收合後不遺失答案、必填題計算機帶入、展示工具選單載入案例後收合。
 
-（「不確定」勾選框只出現在必填題，補充區皆為選填，所以收合只需保留答案。）
+必填欄位不提供跳過選項；短期／長期資金利率另有明確的試算參考利率選項。
 """
 import sys
 from pathlib import Path
@@ -43,16 +43,15 @@ def test_optional_answers_survive_toggle_off_and_on():
     assert number(at, "w_q_ramp_months").value == 5  # 重新打開時帶回原本的答案
 
 
-def test_calculator_fills_question_and_clears_unsure():
+def test_calculator_fills_required_question_without_skip_option():
     at = at_financials("購買設備")
     assert number(at, "w_q_gross_margin").value is None
-    at.checkbox(key="w_u_q_gross_margin").check().run()
+    assert not any(c.key == "w_u_q_gross_margin" for c in at.checkbox)
     number(at, "w_calc_q_gross_margin_0").set_value(1_000_000).run()
     number(at, "w_calc_q_gross_margin_1").set_value(680_000).run()
     next(b for b in at.button if b.key == "calc_apply_q_gross_margin").click().run()
     assert not at.exception
     assert number(at, "w_q_gross_margin").value == pytest.approx(32.0)
-    assert at.checkbox(key="w_u_q_gross_margin").value is False
 
 
 def test_demo_menu_key_changes_after_loading_persona():

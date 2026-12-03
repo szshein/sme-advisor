@@ -345,9 +345,8 @@ def sidebar() -> None:
             for err in llm.recent_errors()[-2:]:
                 st.caption(f"⚠️ {err}")
         st.divider()
-        if st.button("重新開始", use_container_width=True):
-            reset_all()
-            st.rerun()
+        if st.button("重新開始", key="menu_restart", use_container_width=True):
+            restart_confirmation_dialog()
         with st.expander("免責聲明"):
             st.caption(disclaimers.REPORT_FOOTER)
             st.caption(disclaimers.PLACEHOLDER_NOTICE)
@@ -818,24 +817,43 @@ def _widget(f: Dict[str, Any], key: str, current: Any, label: str, help_text: Op
 
 
 def field_input(f: Dict[str, Any], key: str, current: Any, unsure_now: bool) -> Tuple[Any, bool]:
-    """一個欄位：必填且允許「不確定」時，旁邊多一個勾選框。回傳 (值, 是否勾選不確定)。"""
+    """一個欄位。必填欄位不得跳過；利率可明確選用銀行情境的試算參考值。"""
     unit = f"（{f['unit']}）" if f["type"] in UNIT_TYPES and f.get("unit") else ""
     label = f["text"] + unit + ("　*" if f["required"] else "　（選填）")
-    rule = f.get("unsure")
     notes = [f.get("help"), f.get("blank")]
-    if f["required"] and rule and rule != "missing":
-        notes.append(f"不確定時：{rule}。")
     help_text = "　".join(x for x in notes if x) or None
-    if f["required"] and rule is not None:
-        left, right = st.columns([3, 1.4])
+
+    # 這兩個必填利率允許使用者主動選擇試算參考值；這是已選定的輸入來源，不是跳過必填題。
+    rate_defaults = {"short_term_rate": DEFAULTS["rate_short"], "long_term_rate": DEFAULTS["rate_long"]}
+    if f["required"] and f.get("id") in rate_defaults:
+        ref_rate = rate_defaults[f["id"]]
+        left, right = st.columns([3, 1.7])
         with right:
             st.markdown("<div class='q-spacer'></div>", unsafe_allow_html=True)
-            unsure = st.checkbox("不確定／暫時無法提供", key=bind(f"u_{key}", unsure_now))
+            use_reference = st.checkbox(
+                "我目前沒有預期利率，使用華南銀行融資試算參考利率",
+                key=bind(f"u_{key}", unsure_now),
+            )
+        # 切換來源時保留使用者原本的明確輸入；取消參考值後恢復原值，而不是把參考值冒充成手動輸入。
+        marker_key, manual_key, widget_key = f"_ref_prev_{key}", f"_manual_rate_{key}", f"w_{key}"
+        used_reference_before = st.session_state.get(marker_key, unsure_now)
+        if use_reference and not used_reference_before:
+            raw = st.session_state.get(widget_key)
+            st.session_state[manual_key] = None if raw is None else float(raw) / 100
+        elif not use_reference and used_reference_before:
+            manual = st.session_state.get(manual_key)
+            st.session_state[widget_key] = None if manual is None else float(manual) * 100
+        st.session_state[marker_key] = use_reference
         with left:
-            value = _widget(f, key, current, label, help_text, disabled=unsure)
-        if unsure:
-            st.caption("保留為缺值，不代入任何數字。" if rule == "missing" else f"系統將{rule}，並在報告標示為系統假設。")
-        return (None if unsure else value), unsure
+            if use_reference:
+                st.session_state[widget_key] = ref_rate * 100
+            value = _widget(f, key, ref_rate if use_reference else current, label, help_text, disabled=use_reference)
+        if use_reference:
+            st.caption(f"華南銀行融資試算參考利率：{ref_rate:.1%}。此數字僅供本次情境試算，並非銀行報價。")
+        st.caption("實際利率、額度及期限仍以華南銀行最終審核及簽訂合約為準。")
+        return (None if use_reference else value), use_reference
+
+    # 其他必填欄位一律必須輸入，不顯示「不確定／暫時無法提供」。
     return _widget(f, key, current, label, help_text, disabled=False), False
 
 
@@ -1073,7 +1091,7 @@ def step_financials() -> None:
     opt_asks = [f for f in asks if f["requirement"] == spec.OPTIONAL and f["id"] not in triggers]
 
     # Section A：必要財務數據
-    ui.section("必要財務數據", "標 * 為必填；不知道答案的必填題，可勾「不確定／暫時無法提供」。補充財務數據為選填，有資料再填。")
+    ui.section("必要財務數據", "標 * 為必填，完成後才能產生報告。利率若目前沒有想法，可勾選使用華南銀行融資試算參考利率；補充財務數據為選填，有資料再填。")
     with ui.panel("fin_profile", "公司財務現況", "building"):
         prof = profile_section(missing)
     with ui.panel("fin_plan", f"{category}的規劃", CATEGORY_INFO[category][0]):
@@ -1296,7 +1314,7 @@ def targets_panel(result: Dict[str, Any]) -> None:
         return
     lb = t["labels"]
     per = "每日" if lb["period"] == "day" else "每月"
-    ui.section("營運目標", f"以損益兩平為基礎，反推{per}至少要達成的經營表現（{t['group_name']}）。")
+    ui.section("市場進入決策", "做這個決策，會需要達到怎麼樣的目標。")
     if t["status"] != "ok":
         st.info(t["note"] + "（可回到「財務數據」頁的「營運指標」補充。）")
         return
@@ -1725,7 +1743,7 @@ def report_summary(result: Dict[str, Any], report: Dict[str, Any]) -> None:
             rows_html = "".join(
                 f"<tr><td>{ui.esc(a['label'])}</td><td>{ui.esc(fmt_assumption(k, a['value']))}</td>"
                 f"<td><span class='src {ui.esc(a['source'])}'>"
-                f"{'系統假設（您勾選不確定）' if 'q:' + k in ss.unsure and a['source'] == 'default' else src_label.get(a['source'], '')}</span>"
+                f"{'系統參考值（您選擇使用試算參考利率）' if 'q:' + k in ss.unsure and a['source'] == 'default' else src_label.get(a['source'], '')}</span>"
                 + (f"<div class='small'>依據：「{ui.esc(a['evidence'])}」</div>" if a.get("evidence") else "")
                 + "</td></tr>"
                 for k, a in result["assumptions"].items())
@@ -1735,7 +1753,7 @@ def report_summary(result: Dict[str, Any], report: Dict[str, Any]) -> None:
             assumed = [spec.label(f) for f in sorted(ss.unsure)
                        if f in spec.FIELDS and spec.FIELDS[f].get("unsure") not in (None, "missing")]
             if assumed:
-                st.caption("以下資料您勾選不確定，已依題目說明的方式假設：" + "、".join(assumed) + "。")
+                st.caption("以下資料已依您選擇的題目參考值試算：" + "、".join(assumed) + "。")
             if "annual_revenue" in ss.unsure:
                 st.caption("年營收：您勾選不確定，以年營收區間中位數估計。")
             if gaps:
@@ -1744,7 +1762,7 @@ def report_summary(result: Dict[str, Any], report: Dict[str, Any]) -> None:
 
 
 def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_comparison: bool) -> None:
-    """情境與現金流分頁：（長短期比較）→ 營運目標 → 三情境 → 現金水位 → 存款走勢 → 敏感度。
+    """情境與現金流分頁：（長短期比較）→ 市場進入決策 → 三情境 → 現金水位 → 存款走勢 → 敏感度。
     製造業融資情境的長短期比較改由「資金配置建議」分頁的混合配置取代，所以不顯示舊表。"""
     ss = st.session_state
     cmp = result.get("comparison") if include_comparison else None
@@ -1763,7 +1781,7 @@ def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_c
             f"{body}</table><div class='muted' style='margin-top:10px'>{ui.esc(cmp['reason'])}</div></div>",
             unsafe_allow_html=True)
 
-    # 營運目標（增聘、擴廠、購買設備）
+    # 市場進入決策（增聘、擴廠、購買設備）
     targets_panel(result)
 
     # 三情境比較
@@ -1778,9 +1796,9 @@ def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_c
         col.markdown(f"<div class='scn'><b><span class='sw' style='background:{ui.SCENARIO_COLORS[s]}'></span>"
                      f"{ui.SCENARIO_LABELS[s]}</b>{ui.term(notes[s])}</div>", unsafe_allow_html=True)
 
-    # 現金水位與存款走勢：寬螢幕並排（手機自動上下堆疊）
+    # 存款走勢與現金水位：授權帳戶時，歷史存款在左、未來現金在右（手機自動上下堆疊）
     has_balance = bool(ss.authorized and ss.account_id)
-    cash_col, bal_col = st.columns(2, gap="large") if has_balance else (st.container(), None)
+    bal_col, cash_col = st.columns(2, gap="large") if has_balance else (None, st.container())
     with cash_col:
         ui.section("未來 24 個月現金水位")
         st.plotly_chart(ui.cash_chart(result), use_container_width=True, config=ui.CHART_CONFIG)
@@ -1801,7 +1819,7 @@ def report_overview(result: Dict[str, Any], report: Dict[str, Any], *, include_c
     if bal_col is not None:
         with bal_col:
             acc = load_accounts()[ss.account_id]
-            ui.section("近 12 個月存款餘額", "授權帳戶資料（展示用虛構資料）。")
+            ui.section("過去 12 個月存款餘額", "授權帳戶資料（展示用虛構資料）。")
             st.plotly_chart(ui.balance_chart(acc["balance_12m"], result["base"]["cash"]["safety_level"]),
                             use_container_width=True, config=ui.CHART_CONFIG)
             bal = acc["balance_12m"]
@@ -1830,14 +1848,18 @@ def step5() -> None:
     st.markdown(f"<div class='hn-meta'>{ui.esc(title)}｜{ui.esc(result['category'])}｜{ui.esc(company['industry'])}</div>",
                 unsafe_allow_html=True)
 
-    # 1. 一句話結論（第一次顯示時逐字呈現）
+    # 最後決策置頂，讓使用者先看到結論。
+    ui.section("最後決策", "依本次資料、情境試算與風險檢查整理。")
     light = report["overall_light"]
     if not ss.streamed:
         ui.type_out(st.empty(), lambda parts, cur: ui.headline_html(parts[0], light, cur), [report["headline"]])
     else:
         ui.headline_card(report["headline"], light)
 
-    # 2. 關鍵指標
+    # 最後決策下方直接提供下一步行動。
+    actions_section(result, report)
+
+    # 關鍵指標
     ui.section("關鍵指標", "基準情境；燈號依常見銀行審核標準判斷。")
     explain = {e["metric_id"]: e["plain_text"] for e in report["metric_explanations"]}
     cols = st.columns(len(result["main_metrics"]))
@@ -1900,16 +1922,14 @@ def step5() -> None:
                             f"<p class='hn-panel-desc'>{ui.esc(products['advisor_booking']['summary'])}"
                             f"實際條件以華南銀行審核結果為準。</p>", unsafe_allow_html=True)
                 if c2.button("預約企業金融顧問", key="plan_cta_advisor", use_container_width=True):
-                    ss.action = "預約中小企業顧問"
-                    st.rerun()
+                    open_booking_dialog("預約中小企業顧問", "了解實際利率與額度")
     ss.streamed = True  # 動畫只播一次
 
     # 10. 進階財務分析入口（L3）；製造業融資改用逐項資料解鎖（見 phase3_manufacturing）
     if scen != advisory.MFG_FINANCE:
         advanced_section(result)
 
-    # 11. 接下來：預約顧問（原「行動方案」頁併入報告）
-    actions_section(result, report)
+    # 預約入口已移到「最後決策」下方。
 
     with st.container(key="hn_actions"):
         b1, b2, b3, _, b5 = st.columns([1.2, 1.3, 1.3, 0.4, 1.2], vertical_alignment="center")
@@ -1928,8 +1948,7 @@ def step5() -> None:
         clear_widgets()
         go(3)
     if restart:
-        reset_all()
-        st.rerun()
+        restart_confirmation_dialog()
     ui.notice_band("貼心提醒", [disclaimers.REPORT_FOOTER, disclaimers.PLACEHOLDER_NOTICE,
                                 "本服務不會要求您提供網銀帳號密碼，也不會主動推薦您一定要申請貸款。"])
 
@@ -1937,12 +1956,11 @@ def step5() -> None:
 # ---------------------------------------------------------------------------
 # Phase 3｜決策深化（製造業融資、一人公司取得資產）
 # ---------------------------------------------------------------------------
-def _book_advisor() -> None:
-    st.session_state.action = "預約中小企業顧問"
-    st.rerun()
+def _book_advisor(context: str = "華南金融服務匹配") -> None:
+    open_booking_dialog("預約中小企業顧問", context)
 
 
-def p3_save_supplement(vals: Dict[str, Any]) -> None:
+def p3_save_supplement(vals: Dict[str, Any], return_tab: str = "補充資料解鎖") -> None:
     """結果頁補充資料：依欄位規格存回 ss.l3（進階財報）或 ss.extra（財務數據頁欄位），不重跑前段問卷。
     會影響分析引擎的欄位（利率、長期期間、毛利率）改變時，自動重新分析並更新 AI 報告與下載內容。"""
     ss = st.session_state
@@ -1961,12 +1979,18 @@ def p3_save_supplement(vals: Dict[str, Any]) -> None:
             ss.extra[fid] = val
         ss.unsure.discard(fid)
     ss.p3_open = None
-    ss.report_tab = "補充資料解鎖"
+    ss.p3_benchmark_open = False
+    ss.report_tab = return_tab
     if base_fingerprint() != before or (ss.result or {}).get("input_fp") not in (None, base_fingerprint()):
         ss.p3_rerun_msg = True
         clear_widgets()
         go(4)
     st.rerun()
+
+
+def p3_save_benchmark(vals: Dict[str, Any]) -> None:
+    """從同業比較懸浮視窗補資料後，回到同業比較分頁。"""
+    p3_save_supplement(vals, return_tab="同業比較")
 
 
 def phase3_manufacturing(result: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -1993,8 +2017,8 @@ def phase3_manufacturing(result: Dict[str, Any]) -> List[Dict[str, Any]]:
                 clear_widgets()
                 go(4)
     with t_peer:
-        trend = next(c for c in cards if c["id"] == "trend").get("result")
-        exports += advisory_ui.render_benchmark(trend)
+        trend_card = next(c for c in cards if c["id"] == "trend")
+        exports += advisory_ui.render_benchmark(trend_card, p3_save_benchmark)
     with t_overview:
         report_overview(result, ss.report, include_comparison=False)
     c = result["company"]
@@ -2078,8 +2102,8 @@ def plan_card(pid: str, prod: Dict[str, Any], reason: str, result: Dict[str, Any
             label = {"預約中小企業顧問": "預約顧問了解此方案", "預約開戶／薪轉洽談": "預約開戶／薪轉洽談",
                      "預約理專或真人客服": "預約專人說明"}.get(prod["cta"], prod["cta"])
             if st.button(label, key=f"plan_cta_{pid}", type="primary" if top else "secondary"):
-                ss.action = prod["cta"] if prod["cta"] in BOOKING_TYPES else None
-                st.rerun()
+                booking_type = prod["cta"] if prod["cta"] in BOOKING_TYPES else "預約中小企業顧問"
+                open_booking_dialog(booking_type, f"方案：{name}")
         if right is not None:
             with right:
                 t = plan_trial(result, pid)
@@ -2158,6 +2182,34 @@ def booking_panel(booking_type: str) -> None:
     st.rerun()
 
 
+@st.dialog("預約服務", width="medium")
+def booking_dialog() -> None:
+    """所有報告內預約入口共用同一個就地視窗，避免表單在頁面其他位置展開。"""
+    request = st.session_state.get("booking_request") or {}
+    booking_type = request.get("type", "預約中小企業顧問")
+    context = request.get("context")
+    if context:
+        st.info(f"本次預約主題：{context}")
+    booking_panel(booking_type)
+    contact = "、".join(f"{k}：{v}" for k, v in ui.OFFICIAL_CONTACT[1:])
+    st.caption(f"需要立即協助，可洽華南銀行官方客服：{contact}")
+
+
+def open_booking_dialog(booking_type: str, context: str = "") -> None:
+    st.session_state.booking_request = {"type": booking_type, "context": context}
+    booking_dialog()
+
+
+@st.dialog("確認重新開始", width="small")
+def restart_confirmation_dialog() -> None:
+    st.warning("重新開始會清除目前填寫內容、分析結果與尚未送出的預約資料。")
+    c1, c2 = st.columns(2)
+    if c1.button("取消", key="restart_cancel", use_container_width=True):
+        st.rerun(scope="app")
+    c2.button("確定重新開始", key="restart_confirm", type="primary", use_container_width=True,
+              on_click=reset_all)
+
+
 def submit_booking(booking_type: str, name: str, phone: str, slot: str) -> str:
     """產生理專客戶摘要（AI，失敗用規則式），連同報告重點寫入 leads.json。"""
     ss = st.session_state
@@ -2171,6 +2223,7 @@ def submit_booking(booking_type: str, name: str, phone: str, slot: str) -> str:
         "id": booking_id,
         "created_at": now.isoformat(timespec="seconds"),
         "booking_type": booking_type,
+        "booking_context": (ss.get("booking_request") or {}).get("context", ""),
         "contact": {"name": name, "phone": phone, "time_slot": slot},
         "company": {**{k: c.get(k) for k in ("name", "industry", "company_type", "employees", "annual_revenue",
                                              "years_operating", "cash")},
@@ -2206,13 +2259,9 @@ def actions_section(result: Dict[str, Any], report: Dict[str, Any]) -> None:
     for i, (col, (aid, icon, title, desc, cta)) in enumerate(zip(cols, ACTIONS)):
         with col:
             done = aid in ss.bookings
-            selected = ss.action == aid
-            if ui.selection_card(f"act{i}", icon, title + ("（已預約）" if done else ""), desc, selected, f"act_{aid}",
-                                 label="查看預約" if done else cta, selected_label="收合", on_text="目前展開"):
-                ss.action = None if selected else aid
-                st.rerun()
-    if ss.action in BOOKING_TYPES:
-        booking_panel(ss.action)
+            if ui.selection_card(f"act{i}", icon, title + ("（已預約）" if done else ""), desc, False, f"act_{aid}",
+                                 label="查看預約" if done else cta):
+                open_booking_dialog(aid, title)
 
 
 # ---------------------------------------------------------------------------

@@ -424,6 +424,8 @@ div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position
   .st-key-hn_fab button { width: 64px; min-height: 58px; font-size: 11px !important; padding: 6px 2px !important; }
   .st-key-hn_fab [data-testid="stIconMaterial"] { font-size: 22px !important; }
   div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { right: 8px; left: 8px !important; width: auto !important; bottom: 84px; }
+  div[role="dialog"]:has(.p3-analysis-dialog) { position: fixed !important; inset: 8px !important; width: auto !important;
+    max-width: none !important; max-height: calc(100vh - 16px) !important; margin: 0 !important; overflow-y: auto !important; }
   .q-spacer { display: none; }
   .q-gap { border-bottom: 1px solid var(--border); margin: .1rem 0 .9rem; }
   .kpi .n { font-size: 24px; }
