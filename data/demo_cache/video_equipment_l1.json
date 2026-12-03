@@ -1,0 +1,143 @@
+{
+  "_model": "gemini-3.5-flash-lite",
+  "_generated_at": "2026-12-03 18:12",
+  "questions": {
+    "questions": [
+      {
+        "id": "capex",
+        "rephrased_text": "這次買設備的資本支出，也就是一次性總共要花多少錢？"
+      },
+      {
+        "id": "delta_revenue",
+        "rephrased_text": "設備買好後，每年預計能增加多少營收（營業收入）？"
+      },
+      {
+        "id": "gross_margin",
+        "rephrased_text": "新增營收的毛利率（營收扣除直接成本的比例）大約多少？"
+      },
+      {
+        "id": "delta_fixed",
+        "rephrased_text": "每年會多出多少固定開銷（不隨營收變動的固定支出）？"
+      },
+      {
+        "id": "loan_amount",
+        "rephrased_text": "這筆買設備的錢，打算向銀行融資借款多少？"
+      }
+    ]
+  },
+  "extract": {
+    "extracted": []
+  },
+  "sanity": {
+    "warnings": [
+      {
+        "severity": "high",
+        "title": "貸款年限偏短風險",
+        "explanation": "本次貸款金額為 630000 元，但貸款年限設定僅有 2 年，相較於耐用年限 4 年明顯偏短，將導致每期還款壓力集中。"
+      }
+    ]
+  },
+  "report": {
+    "headline": "這台設備值得投資，淨現值達 988,404 元，但需注意基準情境下的現金水位低於 240,000 元安全水位。",
+    "overall_light": "yellow",
+    "metric_explanations": [
+      {
+        "metric_id": "npv",
+        "plain_text": "淨現值 NPV 為 988,404 元，代表此投資能為您創造正的價值，屬於良好表現。"
+      },
+      {
+        "metric_id": "irr",
+        "plain_text": "內部報酬率 IRR 為 41.2%，高於一般資金成本，代表投資報酬相當不錯。"
+      },
+      {
+        "metric_id": "payback",
+        "plain_text": "回收期為 2.1 年，能在短時間內收回資金，風險相對較低。"
+      },
+      {
+        "metric_id": "dscr",
+        "plain_text": "償債能力 DSCR 為 2.17，代表您有充足的現金流來支付貸款。"
+      }
+    ],
+    "scenario_notes": {
+      "optimistic": "在樂觀情況下，淨現值提升至 130.1 萬元，內部報酬率達 50.1%。",
+      "base": "在基準情況下，回收期為 2.1 年，最低現金為 130,000 元。",
+      "pessimistic": "在悲觀情況下，償債能力降至 1.20，最低現金減少至 115,502 元。"
+    },
+    "strategies": [
+      {
+        "title": "留意現金安全水位",
+        "detail": "基準情境下的最低現金為 130,000 元，低於 240,000 元的現金安全水位，建議預留週轉額度以應付初期開銷。"
+      },
+      {
+        "title": "關注悲觀償債能力",
+        "detail": "在悲觀情境下，償債能力 DSCR 會降至 1.20，最低現金為 115,502 元，請務必嚴控營收與成本。"
+      },
+      {
+        "title": "評估成長假設支撐",
+        "detail": "您預估營收增加約 34%（增量營收 810,000 元），高於產業參考成長率，建議確認是否有實際訂單支撐。"
+      }
+    ],
+    "product_reasons": [
+      {
+        "product_id": "equipment_loan",
+        "reason": "適合您用於購買機器設備與擴充產線的中長期資金需求。"
+      },
+      {
+        "product_id": "credit_guarantee_loan",
+        "reason": "搭配信用保證機制，協助擔保品不足的中小企業順利取得資金。"
+      },
+      {
+        "product_id": "corporate_account",
+        "reason": "建立企業往來帳戶，是您申請各項貸款與金融服務的第一步。"
+      },
+      {
+        "product_id": "advisor_booking",
+        "reason": "由中小企業顧問依本報告與您討論細節與實際條件。"
+      }
+    ]
+  },
+  "lead:預約中小企業顧問": {
+    "summary": "影像製作工作室為一人公司，營運年資 4 年，年營收 2,400,000 元。本次預約中小企業顧問主要為購買設備，貸款金額為 630,000 元。財務體質重點包含現金 400,000 元、償債能力 DSCR 為 2.17，且內部報酬率 IRR 達 41.2%。",
+    "key_needs": [
+      "設備採購資金",
+      "現金水位調整",
+      "貸款年限規劃"
+    ],
+    "suggested_products": [
+      "equipment_loan",
+      "credit_guarantee_loan",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行中小企業財務顧問，感謝您預約顧問服務，想跟您聊聊關於您這次購買設備的融資與現金水位規劃。",
+    "priority": "medium"
+  },
+  "lead:預約開戶／薪轉洽談": {
+    "summary": "「影像製作工作室」為經營 4 年的一人設計與行銷服務公司，年營收 2,400,000 元、現金 400,000 元，本次預約開戶及薪轉洽談並有購買設備需求。財務體質顯示內部報酬率 41.2%、回收期 2.1 年、償債能力 DSCR 2.17。",
+    "key_needs": [
+      "預約開戶",
+      "薪轉洽談",
+      "購買設備"
+    ],
+    "suggested_products": [
+      "corporate_account",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，很高興為您安排預約開戶與薪轉洽談的服務，想跟您進一步了解設備採購與帳戶設定的需求。",
+    "priority": "medium"
+  },
+  "lead:預約理專或真人客服": {
+    "summary": "影像製作工作室為一人公司，營業 4 年且年營收 2,400,000 元，此次預約真人客服想諮詢購買設備相關事宜。財務體質重點包含現金 400,000 元、內部報酬率 IRR 41.2% 及償債能力 DSCR 2.17。提醒基準情境下現金可能在一開始吃緊且貸款年限偏短。",
+    "key_needs": [
+      "購買設備貸款",
+      "現金流調度",
+      "貸款年限規劃"
+    ],
+    "suggested_products": [
+      "equipment_loan",
+      "credit_guarantee_loan",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，感謝您預約真人客服，想跟您聊聊關於工作室購買設備的融資規劃與現金流配置。",
+    "priority": "medium"
+  }
+}

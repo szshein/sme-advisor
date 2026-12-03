@@ -1,0 +1,133 @@
+{
+  "_model": "gemini-3.5-flash-lite",
+  "_generated_at": "2026-12-03 18:11",
+  "questions": {
+    "questions": [
+      {
+        "id": "capex",
+        "rephrased_text": "這次買設備或擴廠總共要花多少錢？"
+      },
+      {
+        "id": "delta_revenue",
+        "rephrased_text": "做完這件事後，每年可以多賺多少錢？"
+      },
+      {
+        "id": "gross_margin",
+        "rephrased_text": "新做出來的生意，扣掉直接成本後剩多少？"
+      },
+      {
+        "id": "delta_fixed",
+        "rephrased_text": "每年會多出多少水電、人工等固定開銷？"
+      },
+      {
+        "id": "loan_amount",
+        "rephrased_text": "這次投資打算跟銀行借多少錢？"
+      }
+    ]
+  },
+  "extract": {
+    "extracted": []
+  },
+  "sanity": {
+    "warnings": [
+      {
+        "severity": "high",
+        "title": "投資後初期現金為負",
+        "explanation": "根據資料，本公司投資後期初現金為-654949元，且可動用現金3845051元低於現金安全水位8143275元，顯示本次投資將使公司陷入資金缺口，短期流動性風險極高。"
+      }
+    ]
+  },
+  "report": {
+    "headline": "本案可以做但要注意現金風險，建議把貸款年限拉長到 10 年，並預留週轉資金。",
+    "overall_light": "red",
+    "metric_explanations": [
+      {
+        "metric_id": "npv",
+        "plain_text": "淨現值高達 1,313 萬元，代表長期來看賺進的錢大於投入的成本，對公司有幫助。"
+      },
+      {
+        "metric_id": "irr",
+        "plain_text": "內部報酬率為 27.8%，表示這筆投資的回報率相當不錯，超越一般定存。"
+      },
+      {
+        "metric_id": "payback",
+        "plain_text": "回收期約 3.1 年就能回本，速度算是蠻快的。"
+      },
+      {
+        "metric_id": "dscr",
+        "plain_text": "償債能力 DSCR 為 2.46，代表基準情況下賺的錢夠付貸款本息，但悲觀時要注意。"
+      }
+    ],
+    "scenario_notes": {
+      "optimistic": "樂觀情況下營收增加、成本降低，淨現值高達 2,502 萬元，回收期縮短至 2.3 年。",
+      "base": "基準情況下淨現值 1,313 萬元，回收期 3.1 年，整體營運狀況穩定。",
+      "pessimistic": "悲觀情況下營收減少且成本上升，淨現值變為 −627.1 萬元，且期間內無法回收。"
+    },
+    "strategies": [
+      {
+        "title": "拉長貸款年限",
+        "detail": "建議將貸款年限拉長到 10 年，可將悲觀情境下的償債能力從 0.73 提升至 0.834，每月還款減輕。"
+      },
+      {
+        "title": "預留現金安全水位",
+        "detail": "目前現金安全水位為 814.3 萬元，而投資後最低現金在基準與樂觀時達 −654,949 元、悲觀時達 −166.6 萬元，務必提前準備資金防範短缺。"
+      }
+    ],
+    "product_reasons": [
+      {
+        "product_id": "equipment_loan",
+        "reason": "適合您進行擴廠或新增產線，支應購買機器設備所需的中長期資金。"
+      },
+      {
+        "product_id": "credit_guarantee_loan",
+        "reason": "若擔保品不足，可透過信用保證機制增加取得資金的機會，協助您順利完成投資。"
+      },
+      {
+        "product_id": "advisor_booking",
+        "reason": "由專業顧問與您討論細節，協助您針對投資初期現金不足與悲觀風險規劃因應對策。"
+      }
+    ]
+  },
+  "lead:預約中小企業顧問": {
+    "summary": "精密金屬加工廠預約中小企業顧問，想進行擴廠或新增產線。本公司營運年數18年、員工32人，年營業額為90,700,000元，但投資後初期現金為-654,949元且低於安全水位，短期流動性風險極高。",
+    "key_needs": [
+      "擴廠資金規劃",
+      "現金流改善",
+      "融資額度評估"
+    ],
+    "suggested_products": [
+      "equipment_loan",
+      "credit_guarantee_loan",
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行中小企業財務顧問，感謝您預約顧問服務，想跟您聊聊關於貴公司擴廠或新增產線的資金與財務規劃。",
+    "priority": "high"
+  },
+  "lead:預約開戶／薪轉洽談": {
+    "summary": "精密金屬加工廠預約開戶與薪轉洽談，主要進行擴廠或新增產線。目前年營收為 90,700,000 元，員工 32 人，營業 18 年，可動用現金為 3,845,051 元，低於現金安全水位 8,143,000 元。",
+    "key_needs": [
+      "預約開戶",
+      "薪轉洽談",
+      "擴廠資金"
+    ],
+    "suggested_products": [
+      "advisor_booking"
+    ],
+    "opening_line": "您好，我是華南銀行理專，很高興為您服務，想請問您這次關於預約開戶與薪轉洽談的詳細需求是什麼呢？",
+    "priority": "high"
+  },
+  "lead:預約理專或真人客服": {
+    "summary": "精密金屬加工廠經營18年、員工人數32人，年營收達90,700,000元，本次預約理專或真人客服想進行擴廠或新增產線。投資後初期現金為-654,949元且低於現金安全水位8,143,000元，但償債能力DSCR達2.46。",
+    "key_needs": [
+      "預約理專諮詢",
+      "擴廠資金規劃",
+      "現金流管理"
+    ],
+    "suggested_products": [
+      "advisor_booking",
+      "equipment_loan"
+    ],
+    "opening_line": "您好，我是華南銀行理專，感謝您預約真人客服，想了解您關於擴廠或新增產線的資金規劃與現金流配置需求。",
+    "priority": "high"
+  }
+}
