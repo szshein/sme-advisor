@@ -235,6 +235,8 @@
         "loan_rate": 0.036
       },
       "extra": {
+        "salvage_value": 100000,
+        "maintenance_cost": 0,
         "financing_option": [
           "現金購買",
           "貸款購買",
@@ -246,6 +248,7 @@
         "lease_deposit_refund": 84000,
         "lease_maintenance_cost": 0,
         "lease_end_strategy": "期滿買斷",
+        "lease_buyout_price": 100000,
         "repayment_preference": "本息平均攤還",
         "unit_selling_price": 45000,
         "unit_variable_cost": 9450,
