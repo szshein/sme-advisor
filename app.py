@@ -1104,9 +1104,7 @@ def step_financials() -> None:
     # Section A2：營運指標（依產業別多問 2–3 項經營資訊，報告反推經營目標）
     if ops_fields:
         by_id = {f["id"]: f for f in asks_all}
-        grp = targets.GROUPS[targets.group_of(company.industry)]
-        with ui.panel("fin_ops", "營運指標：目前經營狀況", "chart",
-                      f"依{grp['name']}多問幾項經營資訊，報告會反推要打平需要達成的經營目標（例如{grp['example']}）。"):
+        with ui.panel("fin_ops", "營運指標：目前經營狀況", "chart"):
             for t in ops_fields:
                 base_f = by_id.get(t["id"]) or {"requirement": spec.OPTIONAL, "label": t["q"]}
                 ask_x({**base_f, **{k: val for k, val in t.items() if k != "role"}})
