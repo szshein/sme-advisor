@@ -12,10 +12,13 @@ collect（蒐集方式）：
   preset    系統預設的情境參數，不詢問，於報告揭露
   derive    由其他欄位推算，不重複詢問
 
-unsure（必填題不知道答案時）：
-  None        一定要填（計算引擎必須用到，Phase 1 無法在缺值下計算）
-  "missing"   可勾「不確定／暫時無法提供」，保留缺值（不代入任何數字）
-  其他文字    可勾「不確定」，系統改用說明中的假設計算，並在報告標示為系統假設
+unsure（系統假設的規格中繼資料）：
+  None        沒有可用的系統假設
+  "missing"   缺值時不得代入 0
+  其他文字    描述可揭露的參考假設
+
+畫面政策：所有必填欄位都必須完成，不提供一般性的跳過選項。只有短期／長期資金利率可以由使用者
+明確勾選「使用華南銀行融資試算參考利率」；這視為已選定輸入來源，並在畫面揭露免責聲明。
 """
 from __future__ import annotations
 
@@ -258,12 +261,12 @@ FIELDS: Dict[str, Dict[str, Any]] = {
                           unit="個月", min=1, max=60, cond="temporary_wc"),
     "unused_credit": _f("ask", "", "Missing", q="目前還有多少可以動用的短期額度？", type="money", unit="元",
                         help="只算用途和期限都適合這次需求的額度。"),
-    "short_term_rate": _f("ask", "DEFAULTS.rate_short", "Conflict", "現有引擎以示意利率比較長短期；填寫後改用您的利率。",
-                          unsure="以示意利率 3.0% 計算", q="短期借款年利率大約多少？", type="percent", unit="%",
-                          min=0.0, max=0.20),
-    "long_term_rate": _f("ask", "DEFAULTS.rate_long", "Conflict", "現有引擎以示意利率比較長短期；填寫後改用您的利率。",
-                         unsure="以示意利率 3.5% 計算", q="長期借款年利率大約多少？", type="percent", unit="%",
-                         min=0.0, max=0.20),
+    "short_term_rate": _f("ask", "DEFAULTS.rate_short", "Conflict", "未有預期時使用華南銀行融資試算參考利率；填寫後改用您的利率。",
+                          unsure="使用華南銀行融資試算參考利率 3.0%", q="您預期短期資金利率是多少？", type="percent", unit="%",
+                          min=0.0, max=0.20, help="若目前沒有想法，可勾選使用 3.0% 試算參考利率。實際利率仍以最後簽訂之合約為準。"),
+    "long_term_rate": _f("ask", "DEFAULTS.rate_long", "Conflict", "未有預期時使用華南銀行融資試算參考利率；填寫後改用您的利率。",
+                         unsure="使用華南銀行融資試算參考利率 3.5%", q="您預期長期資金利率是多少？", type="percent", unit="%",
+                         min=0.0, max=0.20, help="若目前沒有想法，可勾選使用 3.5% 試算參考利率。實際利率仍以最後簽訂之合約為準。"),
     "short_term_months": _f("ask", "長短期比較固定 12 個月", "Conflict", "現有引擎短期方案固定 12 個月，Phase 1 只記錄此欄位。",
                             unsure="以 12 個月計算", q="短期借款希望幾個月內還清？", type="int", unit="個月", min=1, max=12),
     "long_term_months": _f("ask", "長短期比較的長期年限", "Conflict", "填寫後換算成年，作為長期方案的年限。",
@@ -312,7 +315,7 @@ EXTRA_FIELDS: List[Dict[str, str]] = [
     {"github": "free_text", "label": "補充說明", "step": "財務數據", "use": "AI 抽取假設（需引用原文）"},
     {"github": "industry_ref.net_margin／revenue_growth_ref", "label": "產業淨利率、成長率", "step": "系統預設",
      "use": "估算現有營業現金流、成長假設檢查"},
-    {"github": "balance_12m", "label": "近 12 個月存款餘額", "step": "銀行授權帶入", "use": "報告存款走勢圖"},
+    {"github": "balance_12m", "label": "過去 12 個月存款餘額", "step": "銀行授權帶入", "use": "報告存款走勢圖"},
 ]
 
 

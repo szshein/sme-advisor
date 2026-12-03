@@ -8,6 +8,7 @@ Session state：本模組的 key 一律以 p3_ 開頭；拉桿 key 附上 analys
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Callable, Dict, List, Optional
 
 import plotly.graph_objects as go
@@ -317,6 +318,78 @@ def _card_result(card: Dict[str, Any]) -> str:
     return ""
 
 
+def _detail_lines(card: Dict[str, Any]) -> List[str]:
+    """把已解鎖分析的主要計算拆成可閱讀的明細；不在 UI 重新計算數字。"""
+    r, cid = card.get("result") or {}, card["id"]
+    if cid == "mix":
+        rec = r.get("recommended") or {}
+        if not rec:
+            return ["目前沒有同時符合現金安全水位與償債限制的配置。"]
+        return [f"建議自有資金：{fmt_money(rec.get('own', 0))}",
+                f"建議短期資金：{fmt_money(rec.get('short', 0))}",
+                f"建議長期資金：{fmt_money(rec.get('long', 0))}",
+                f"第一年 DSCR：{fmt_ratio(rec.get('dscr'))}",
+                f"最低現金水位：{fmt_money(rec.get('min_cash', 0))}"]
+    if cid == "wc_gap":
+        return [f"營運資金需求：{fmt_money(r.get('nwc', 0))}", f"可用現金（扣除安全水位）：{fmt_money(r.get('spare_cash', 0))}",
+                f"未使用短期額度：{fmt_money(r.get('unused_credit', 0))}", f"營運資金缺口：{fmt_money(r.get('gap', 0))}", r.get("note", "")]
+    if cid == "ccc":
+        if r.get("ccc") is None:
+            return [r.get("method", "目前資料不足，無法計算。")]
+        return [f"應收帳款天數：{r.get('dso', 0):.0f} 天", f"存貨天數：{r.get('dio', 0):.0f} 天",
+                f"應付帳款天數：{r.get('dpo', 0):.0f} 天", f"現金轉換週期：{r.get('ccc', 0):.0f} 天",
+                r.get("method", "")] + list(r.get("proxies") or [])
+    if cid == "debt":
+        return [f"可供償債現金流：{fmt_money(r.get('cfads', 0))}", f"既有營運現金流：{fmt_money(r.get('existing_cfads', 0))}",
+                f"新增營收 EBITDA：{fmt_money(r.get('incremental_ebitda', 0))}",
+                f"既有與新增還本付息：{fmt_money(r.get('debt_service', 0))}", f"DSCR：{fmt_ratio(r.get('dscr'))}"]
+    if cid == "health":
+        lines = []
+        for mid, metric in r.items():
+            if mid not in HEALTH_LABELS:
+                continue
+            name, _, unit = HEALTH_LABELS[mid]
+            value = metric.get("value")
+            shown = "資料不足／不適用" if value is None else (f"{value:.0%}" if unit == "%" else f"{value:.2f} 倍")
+            lines.append(f"{name}：{shown}")
+        return lines
+    if cid == "expansion":
+        return [f"預估新增產出：{r.get('new_output', 0):,.0f} 單位／年", f"推算新增營收：{fmt_money(r.get('incremental_revenue', 0))}",
+                f"邊際貢獻：{fmt_money(r.get('contribution', 0))}", r.get("note", "")]
+    if cid == "trend":
+        if not r.get("available"):
+            return [r.get("text", "目前無法產生同業比較。")]
+        proj = r.get("projection") or {}
+        hist = proj.get("history") or {}
+        years = "、".join(f"{y} 年 {fmt_money(v)}" for y, v in sorted(hist.items()))
+        gain = (proj.get("gain") or {}).get("2028")
+        gain_pct = (proj.get("gain_pct") or {}).get("2028")
+        lines = [f"已取得的營收歷史：{years}。" if years else "已取得多年度營收資料。"]
+        if gain is not None:
+            lines.append(f"2028 年執行決策的基準情境比維持現況多 {fmt_money(gain)}營收"
+                         + (f"（{gain_pct:.1%}）" if gain_pct is not None else "") + "。")
+        lines.append(f"已比較 {len(r.get('position_now') or [])} 項財務指標的模擬同業百分位。")
+        return lines
+    return [_card_result(card)]
+
+
+@st.dialog("進階分析詳情", width="large")
+def analysis_detail_dialog(card: Dict[str, Any]) -> None:
+    """桌面版置中、手機版由 Streamlit 自動使用接近全螢幕的詳情視窗。"""
+    st.markdown("<div class='p3-analysis-dialog'></div>", unsafe_allow_html=True)
+    st.subheader(card["name"])
+    st.markdown(_card_result(card))
+    st.divider()
+    st.markdown("**計算明細**")
+    for line in _detail_lines(card):
+        if line:
+            st.markdown(f"- {line}")
+    have = [spec.label(f) if f in spec.FIELDS else LABELS.get(f, f) for f in card.get("have", [])]
+    if have:
+        st.caption("本項分析使用的客戶資料：" + "、".join(have) + "。")
+    st.info("這是依本次輸入與示意情境產生的決策分析，不代表銀行核貸結果；實際條件仍以最後簽訂之合約為準。")
+
+
 def render_disclosure(cards: List[Dict[str, Any]], on_save: Callable[[Dict[str, Any]], None],
                       upload_panel: Optional[Callable[[], None]] = None) -> List[Dict[str, Any]]:
     """第一部分：目前可提供的分析；第二部分：補充資料後可解鎖的進階分析（每張卡片獨立）。"""
@@ -325,11 +398,15 @@ def render_disclosure(cards: List[Dict[str, Any]], on_save: Callable[[Dict[str, 
     todo = [c for c in cards if not c["complete"]]
     ui.section("目前可提供的分析", f"資料已足夠、已經計算的進階分析（{len(done)}／{len(cards)} 項）。")
     if done:
-        # 兩欄格狀排列，比一行一張短一半；「已計算，請見…」這類指向其他分頁的卡片排在最後
+        # 主畫面只保留關鍵摘要；每一項的計算明細放進懸浮視窗，避免報告頁過長。
         ordered = sorted(done, key=lambda c: c["id"] in ("mix", "trend"))
-        grid = "".join(f"<div class='p3-done'>{ui.icons.svg('check-circle', 16)}<b>{ui.esc(c['name'])}</b>"
-                       f"<div class='muted'>{ui.term(_card_result(c))}</div></div>" for c in ordered)
-        st.markdown(f"<div class='p3-done-grid'>{grid}</div>", unsafe_allow_html=True)
+        cols = st.columns(2)
+        for i, c in enumerate(ordered):
+            with cols[i % 2], st.container(border=True, key=f"p3_done_{c['id']}"):
+                st.markdown(f"<div class='p3-done'>{ui.icons.svg('check-circle', 16)}<b>{ui.esc(c['name'])}</b>"
+                            f"<div class='muted'>{ui.term(_card_result(c))}</div></div>", unsafe_allow_html=True)
+                if st.button("查看詳細分析", key=f"p3_detail_{c['id']}", use_container_width=True):
+                    analysis_detail_dialog(c)
     else:
         st.caption("目前還沒有可以計算的進階分析；補充下方資料後即可解鎖。")
     ui.section("補充資料後可解鎖的進階分析", "每一項分析需要的資料不同，可以只補充您手邊有的。未提供的資料不會被當成 0。")
@@ -369,12 +446,13 @@ def render_disclosure(cards: List[Dict[str, Any]], on_save: Callable[[Dict[str, 
                     vals: Dict[str, Any] = {}
                     for fid in c["missing"]:
                         if fid == "fs_history_3y":
+                            history = st.session_state.get("l3", {}).get("fs_history_3y", {}) or {}
                             a, b = st.columns(2)
                             vals["fs_history_3y"] = {
-                                "2023": a.number_input("2023 年營收（元）", min_value=0, value=None, step=100_000, format="%d",
-                                                       key=f"p3_in_{c['id']}_h23", placeholder="請輸入"),
-                                "2024": b.number_input("2024 年營收（元）", min_value=0, value=None, step=100_000, format="%d",
-                                                       key=f"p3_in_{c['id']}_h24", placeholder="請輸入")}
+                                "2023": a.number_input("2023 年營收（元）", min_value=1, value=_positive_history_value(history, "2023"), step=100_000, format="%d",
+                                                       key=f"p3_in_{c['id']}_h23", placeholder="請輸入大於 0 的營收"),
+                                "2024": b.number_input("2024 年營收（元）", min_value=1, value=_positive_history_value(history, "2024"), step=100_000, format="%d",
+                                                       key=f"p3_in_{c['id']}_h24", placeholder="請輸入大於 0 的營收")}
                         elif fid == "funding_uses":
                             st.caption("資金用途金額請回到「財務數據」頁修改。")
                         elif fid in spec.FIELDS or fid in ("recovery_months",):
@@ -397,39 +475,101 @@ def render_disclosure(cards: List[Dict[str, Any]], on_save: Callable[[Dict[str, 
 # ---------------------------------------------------------------------------
 # 同業 Benchmark
 # ---------------------------------------------------------------------------
-def render_benchmark(trend: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _positive_history_value(history: Dict[str, Any], year: str) -> Optional[int]:
+    """舊工作階段可能留有 0／負數／非有限值；表單以空白呈現，讓使用者可以修正。"""
+    value = history.get(year)
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)) and value > 0:
+        return int(value)
+    return None
+
+
+def benchmark_supplement_form(on_save: Callable[[Dict[str, Any]], None]) -> None:
+    """直接在同業比較分頁補資料，避免切換分頁後使用者看不到表單。"""
+    history = st.session_state.get("l3", {}).get("fs_history_3y", {}) or {}
+    with st.container(border=True, key="p3_benchmark_history_box"):
+        st.markdown("#### 補充近三年營收")
+        st.caption("請提供 2023、2024 年營收；2025 年會使用目前公司資料。營收必須大於 0，缺值不會當成 0。")
+        with st.form("p3_benchmark_history_form"):
+            a, b = st.columns(2)
+            y23 = a.number_input("2023 年營收（元）", min_value=1, value=_positive_history_value(history, "2023"), step=100_000,
+                                 format="%d", key="p3_benchmark_h23", placeholder="請輸入大於 0 的營收")
+            y24 = b.number_input("2024 年營收（元）", min_value=1, value=_positive_history_value(history, "2024"), step=100_000,
+                                 format="%d", key="p3_benchmark_h24", placeholder="請輸入大於 0 的營收")
+            saved = st.form_submit_button("儲存並產生同業比較", type="primary", use_container_width=True)
+        if saved:
+            if y23 is None or y24 is None:
+                st.error("請完整填寫 2023、2024 年營收。")
+            else:
+                on_save({"fs_history_3y": {"2023": y23, "2024": y24}})
+        if st.button("收合", key="p3_benchmark_close"):
+            st.session_state.p3_benchmark_open = False
+            st.rerun()
+
+
+def render_benchmark(trend_card: Dict[str, Any], on_save: Callable[[Dict[str, Any]], None]) -> List[Dict[str, Any]]:
     ui.section("同業比較（合成示意資料）", benchmark.DISCLAIMER)
+    trend = trend_card.get("result") if trend_card else None
     if not trend:
-        st.caption("補充近三年營收後可以和模擬同業比較；本區使用合成示意資料。")
-        return [{"title": "同業比較", "lines": ["尚未提供近三年營收，未進行同業比較。", benchmark.DISCLAIMER]}]
+        missing = "、".join(spec.label(f) if f in spec.FIELDS else LABELS.get(f, f)
+                           for f in (trend_card or {}).get("missing", ["fs_history_3y"]))
+        st.info(f"同業比較尚未產生。請先補充：{missing}。2025 年營收會使用目前公司資料，不會把缺值當成 0。")
+        if st.button("補充近三年營收", key="p3_benchmark_supply", type="primary"):
+            st.session_state.p3_benchmark_open = True
+        if st.session_state.get("p3_benchmark_open"):
+            benchmark_supplement_form(on_save)
+        return [{"title": "同業比較", "lines": ["尚未提供 2023、2024 年營收，未進行同業比較。", benchmark.DISCLAIMER]}]
     if not trend.get("available"):
-        st.caption(trend["text"])
+        st.info(trend["text"])
         return [{"title": "同業比較", "lines": [trend["text"], benchmark.DISCLAIMER]}]
     proj, peers = trend["projection"], trend["peers"]
     hist = proj["history"]
     base_year = sorted(hist)[0]
     base = hist[base_year]
-    years = ["2023", "2024", "2025", "2026", "2027", "2028"]
-    fig = go.Figure()
-    fig.add_scatter(x=years, y=[peers[y]["p75"] for y in years], line=dict(width=0), showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=years, y=[peers[y]["p25"] for y in years], fill="tonexty", fillcolor="rgba(154,165,174,.25)",
-                    line=dict(width=0), name="模擬同業 P25–P75")
-    fig.add_scatter(x=years, y=[peers[y]["p50"] for y in years], name="模擬同業中位數", line=dict(color="#9AA5AE", dash="dot"))
-    hy = [y for y in years if y in hist]
-    fig.add_scatter(x=hy, y=[hist[y] / base * 100 for y in hy], name="貴公司（實際）", line=dict(color="#212529", width=3))
-    fy = ["2025", "2026", "2027", "2028"]
-    sq = {"2025": hist["2025"], **proj["status_quo"]}
-    fig.add_scatter(x=fy, y=[sq[y] / base * 100 for y in fy], name="維持現況", line=dict(color="#42515B", dash="dash"))
-    for name, color in (("base", "#B3000E"), ("pessimistic", "#B42318"), ("optimistic", "#18794E")):
-        vals = {"2025": hist["2025"], **{y: proj["invest"][y][name] for y in proj["invest"]}}
-        fig.add_scatter(x=fy, y=[vals[y] / base * 100 for y in fy],
-                        name={"base": "執行投資（基準）", "pessimistic": "執行投資（悲觀）", "optimistic": "執行投資（樂觀）"}[name],
-                        line=dict(color=color, width=3 if name == "base" else 1.5, dash=None if name == "base" else "dot"))
-    fig.update_layout(height=360, margin=dict(l=10, r=10, t=40, b=10), yaxis_title=f"營收指數（{base_year} = 100）",
-                      title=dict(text="營收趨勢：貴公司 vs. 模擬同業（2026–2028 為情境預測）", font=dict(size=14)),
-                      legend=dict(orientation="h", y=-0.2), plot_bgcolor="#fff", paper_bgcolor="#fff",
-                      font=dict(family="Noto Sans TC, sans-serif"))
-    st.plotly_chart(fig, use_container_width=True, config=ui.CHART_CONFIG)
+
+    # 圖一只回答「過去表現相對同業如何」，避免把預測情境混進歷史資料。
+    history_years = [y for y in ("2023", "2024", "2025") if y in hist]
+    history_fig = go.Figure()
+    history_fig.add_scatter(x=history_years, y=[peers[y]["p75"] for y in history_years],
+                            line=dict(width=0), showlegend=False, hoverinfo="skip")
+    history_fig.add_scatter(x=history_years, y=[peers[y]["p25"] for y in history_years], fill="tonexty",
+                            fillcolor="rgba(154,165,174,.25)", line=dict(width=0), name="模擬同業 P25–P75")
+    history_fig.add_scatter(x=history_years, y=[peers[y]["p50"] for y in history_years], name="模擬同業中位數",
+                            line=dict(color="#9AA5AE", dash="dot", width=2))
+    history_fig.add_scatter(x=history_years, y=[hist[y] / base * 100 for y in history_years], name="貴公司（實際）",
+                            line=dict(color="#212529", width=3), mode="lines+markers")
+    history_fig.update_layout(height=340, margin=dict(l=10, r=10, t=50, b=10),
+                              yaxis_title=f"營收指數（{base_year} = 100）",
+                              title=dict(text="歷史營收：貴公司 vs. 模擬同業", font=dict(size=15)),
+                              legend=dict(orientation="h", y=-0.2), plot_bgcolor="#fff", paper_bgcolor="#fff",
+                              font=dict(family="Noto Sans TC, sans-serif"))
+    st.plotly_chart(history_fig, use_container_width=True, config=ui.CHART_CONFIG)
+    st.caption("這張圖只使用實際歷史營收；灰色區間代表模擬同業 P25–P75。")
+
+    # 圖二只回答「做決策與不做決策，未來差多少」；樂觀與悲觀改畫成範圍，減少線條干擾。
+    future_years = ["2025", "2026", "2027", "2028"]
+    status_quo = {"2025": hist["2025"], **proj["status_quo"]}
+    invest_base = {"2025": hist["2025"], **{y: proj["invest"][y]["base"] for y in proj["invest"]}}
+    invest_low = {"2025": hist["2025"], **{y: proj["invest"][y]["pessimistic"] for y in proj["invest"]}}
+    invest_high = {"2025": hist["2025"], **{y: proj["invest"][y]["optimistic"] for y in proj["invest"]}}
+    future_fig = go.Figure()
+    future_fig.add_scatter(x=future_years, y=[invest_high[y] / base * 100 for y in future_years],
+                           line=dict(width=0), showlegend=False, hoverinfo="skip")
+    future_fig.add_scatter(x=future_years, y=[invest_low[y] / base * 100 for y in future_years], fill="tonexty",
+                           fillcolor="rgba(179,0,14,.12)", line=dict(width=0), name="執行決策可能範圍（悲觀–樂觀）")
+    future_fig.add_scatter(x=future_years, y=[status_quo[y] / base * 100 for y in future_years], name="維持現況",
+                           line=dict(color="#42515B", dash="dash", width=2), mode="lines+markers")
+    future_fig.add_scatter(x=future_years, y=[invest_base[y] / base * 100 for y in future_years], name="執行決策（基準）",
+                           line=dict(color="#B3000E", width=3), mode="lines+markers")
+    future_fig.add_scatter(x=future_years, y=[peers[y]["p50"] for y in future_years], name="模擬同業中位數",
+                           line=dict(color="#9AA5AE", dash="dot", width=2))
+    future_fig.update_layout(height=340, margin=dict(l=10, r=10, t=50, b=10),
+                             yaxis_title=f"營收指數（{base_year} = 100）",
+                             title=dict(text="未來營收：執行決策 vs. 維持現況", font=dict(size=15)),
+                             legend=dict(orientation="h", y=-0.2), plot_bgcolor="#fff", paper_bgcolor="#fff",
+                             font=dict(family="Noto Sans TC, sans-serif"))
+    st.plotly_chart(future_fig, use_container_width=True, config=ui.CHART_CONFIG)
+    st.caption("紅色區間是悲觀至樂觀情境；紅色實線是基準情境。預測不是保證結果。")
+
     gain = proj["gain"]["2028"]
     st.markdown(f"<div class='p3-done'>{ui.icons.svg('chart', 16)}<b>2028 年預期改善</b><div class='muted'>"
                 f"執行投資（基準）比維持現況多 {fmt_money(gain)} 營收（{_pct(proj['gain_pct']['2028'])}）。"
@@ -452,6 +592,29 @@ def render_benchmark(trend: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     head = ["指標", "目前", "原始百分位", "風險解讀", "同業 P25／P50／P75", "執行推薦配置後"]
     lights = [r["light"] for r in trend["position_now"]]
     good, warn = lights.count("green"), sum(x in ("yellow", "red") for x in lights)
+
+    # 圖三把不同單位的財務指標統一換成百分位，方便快速看出相對位置；風險方向仍以顏色與下表為準。
+    ranked = [r for r in trend["position_now"] if r.get("rank") is not None]
+    if ranked:
+        rank_colors = {"green": "#18794E", "yellow": "#D69E2E", "red": "#B42318"}
+        rank_fig = go.Figure(go.Bar(
+            x=[r["rank"] for r in ranked], y=[r["name"] for r in ranked], orientation="h",
+            marker_color=[rank_colors.get(r["light"], "#9AA5AE") for r in ranked],
+            text=[f"P{r['rank']:.0f}" for r in ranked], textposition="outside",
+            hovertemplate="%{y}：P%{x:.0f}<extra></extra>",
+        ))
+        for x, label in ((25, "P25"), (50, "P50"), (75, "P75")):
+            rank_fig.add_vline(x=x, line_width=1, line_dash="dot", line_color="#9AA5AE",
+                               annotation_text=label, annotation_position="top")
+        rank_fig.update_layout(height=max(360, 34 * len(ranked) + 110), margin=dict(l=10, r=45, t=55, b=20),
+                               xaxis=dict(title="模擬同業原始百分位", range=[0, 105]),
+                               yaxis=dict(autorange="reversed"),
+                               title=dict(text="財務指標：貴公司在模擬同業中的位置", font=dict(size=15)),
+                               plot_bgcolor="#fff", paper_bgcolor="#fff", showlegend=False,
+                               font=dict(family="Noto Sans TC, sans-serif"))
+        st.plotly_chart(rank_fig, use_container_width=True, config=ui.CHART_CONFIG)
+        st.caption("百分位代表有多少比例的模擬同業低於貴公司。負債比率、現金轉換週期等指標不是越高越好，請搭配顏色與下方風險解讀。")
+
     if trend["worse"]:
         st.markdown(f"<div class='warn medium'><div class='t'>{ui.icons.svg('alert', 18)}可能惡化的項目</div>"
                     f"<div class='muted'>{ui.esc('、'.join(trend['worse']))}：投資後營收可能上升，但償債或流動性指標會變差。</div></div>",
@@ -468,7 +631,7 @@ def render_benchmark(trend: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # ===========================================================================
 # 華南金融服務（Level 3）
 # ===========================================================================
-def render_services(match: Dict[str, Any], on_book: Callable[[], None]) -> List[Dict[str, Any]]:
+def render_services(match: Dict[str, Any], on_book: Callable[[str], None]) -> List[Dict[str, Any]]:
     ui.heading_center("華南金融服務匹配")
     light = {"finance": "green", "cash": "green", "lease": "green", "defer": "yellow", "no_new_finance": "red"}[match["stance"]]
     _decision(match["headline"], "依上方確定性計算的結果挑選；不會為了推薦商品而建議借款。", light, match.get("advice"))
@@ -496,14 +659,14 @@ def render_services(match: Dict[str, Any], on_book: Callable[[], None]) -> List[
             right.markdown("<div class='hn-plan-trial'><div class='h'>依本次分析的示意試算</div><table>"
                            + "".join(f"<tr><td>{ui.esc(k)}</td><td>{ui.esc(v)}</td></tr>" for k, v in rows)
                            + f"</table><div class='fine'>{ui.esc(c['illustrative_note'])}</div></div>", unsafe_allow_html=True)
-            if right.button("預約企業金融顧問", key=f"p3_book_{c['product_id']}", use_container_width=True):
-                on_book()
+            if right.button("帶著這個方案預約顧問", key=f"p3_book_{c['product_id']}", use_container_width=True):
+                on_book(f"方案：{c['display_name']}")
         lines.append(f"{c['display_name']}（{c['provider']}）：{c['why']} 示意金額 {_money(c.get('amount'))}、"
                      f"示意利率 {_pct(c.get('rate'), 2) if c.get('rate') else '—'}、期間 {c.get('term') or '—'}；"
                      f"官方頁面 {c['official_url']}（{c['source_verified_date']} 查證）")
     if not match["cards"]:
         if st.button("仍想和顧問討論（自主選擇）", key="p3_book_free"):
-            on_book()
+            on_book("自主諮詢華南金融服務")
     lines.append(services.ILLUSTRATIVE)
     return [{"title": "華南金融服務匹配", "lines": lines, "replaces_products": True}]
 

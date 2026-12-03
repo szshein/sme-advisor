@@ -286,6 +286,14 @@ def test_disclosure_missing_and_unlock():
     assert "result" not in next(c for c in cards if c["id"] == "ccc")         # 資料不完整就不產生結果
 
 
+def test_disclosure_trend_requires_positive_finite_history():
+    for history in ({"2023": 0, "2024": 10}, {"2023": -1, "2024": 10},
+                    {"2023": float("nan"), "2024": 10}, {"2023": float("inf"), "2024": 10},
+                    {"2023": 10}):
+        assert not disclosure.status("trend", {"fs_history_3y": history})["complete"]
+    assert disclosure.status("trend", {"fs_history_3y": {"2023": 10, "2024": 12}})["complete"]
+
+
 def test_ccc_from_days_and_from_statements():
     assert disclosure.ccc({"receivable_days": 60, "inventory_days": 45, "payable_days": 50}, 1, 0.3)["ccc"] == 55
     r = disclosure.ccc({"accounts_receivable": 6_000_000, "inventory": 4_200_000, "accounts_payable": 3_000_000},

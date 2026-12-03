@@ -60,8 +60,8 @@ def captions(at):
 def test_manufacturing_finance_shows_new_modules_in_order_without_duplicates():
     at = report("長短期融資", MFG, FIN_ANS, FIN_EXTRA)
     t = text(at)
-    order = ["推薦資金配置", "融資方案比較", "互動融資敏感度", "目前可提供的分析", "補充資料後可解鎖的進階分析",
-             "同業比較（合成示意資料）", "華南金融服務匹配", "接下來，讓我們幫您"]
+    order = ["接下來，讓我們幫您", "推薦資金配置", "融資方案比較", "互動融資敏感度", "目前可提供的分析",
+             "補充資料後可解鎖的進階分析", "同業比較（合成示意資料）", "華南金融服務匹配"]
     pos = [t.find(x) for x in order]
     assert all(p >= 0 for p in pos) and pos == sorted(pos), dict(zip(order, pos))
     assert "如果……會怎樣？動手試試看" not in t and "企業借款負擔能力" not in t      # 不重複顯示相同指標

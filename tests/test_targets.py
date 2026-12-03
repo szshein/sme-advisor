@@ -97,7 +97,8 @@ def test_report_shows_targets_section():
             at.run()
     assert not at.exception, [e.value for e in at.exception]
     t = " ".join(m.value for m in at.markdown)
-    assert "營運目標" in t and "325 元" in t and "每日需新增約 19 位客人" in t
+    assert "市場進入決策" in t and "做這個決策，會需要達到怎麼樣的目標。" in t
+    assert "325 元" in t and "每日需新增約 19 位客人" in t
 
 
 def test_financials_page_asks_industry_questions_once():
