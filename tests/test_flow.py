@@ -226,3 +226,18 @@ def test_whatif_sliders_recalculate(category, answers, slider):
     assert not at.exception
     after = next(m.value for m in at.markdown if "原本規劃" in m.value)
     assert after != before and "安全邊際" in text(at)
+
+
+def test_bistro_demo_uses_updated_cash_and_products():
+    at = AppTest.from_file(APP, default_timeout=120)
+    at.run()
+    at.button(key="demo_report_4").click().run()
+    for _ in range(4):
+        if at.session_state.step == 4:
+            at.run()
+    rendered = text(at) + " " + " ".join(c.value for c in at.caption)
+    assert not at.exception and at.session_state.step == 5
+    assert at.session_state.profile["cash"] == 1_600_000
+    assert at.session_state.result["products"] == ["payroll_service", "advisor_booking"]
+    assert "現金可撐 0 個月" not in rendered
+    assert "329,583" not in rendered and "329583" not in rendered

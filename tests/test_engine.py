@@ -8,6 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from content.formatting import fmt_metric  # noqa: E402
 from engine.common import (  # noqa: E402
     amortization_schedule, annual_ramp, annuity_payment, cash_summary, discounted_payback, dscr, dscr_light,
     irr, npv, payback_period,
@@ -225,6 +226,26 @@ def test_demo_personas_run(persona):
     assert result["overall_light"] in ("green", "yellow", "red")
     assert result["products"][-1] == "advisor_booking"
     assert len(result["base"]["cash"]["balances"]) == 24
+
+
+def test_bistro_hiring_cash_runway_and_products_after_cash_update():
+    persona = next(p for p in _personas() if p["id"] == "bistro_hiring")
+    with open(ROOT / "data" / "industry_defaults.json", encoding="utf-8") as f:
+        industries = json.load(f)["industries"]
+    company = CompanyProfile(**persona["company"], is_customer=persona["is_customer"])
+    items = {k: AssumptionItem(value=v, source="user") for k, v in persona["answers"].items()}
+    result = analyze(persona["category"], company, IndustryRef(**industries[company.industry]),
+                     Assumptions(category=persona["category"], items=items))
+
+    for scenario in ("optimistic", "base", "pessimistic"):
+        analyzed = result["scenarios"][scenario]
+        assert analyzed["metrics"]["runway_months"] is None
+        assert analyzed["cash"]["first_below_month"] is None
+        assert analyzed["cash"]["min_cash"] >= analyzed["cash"]["safety_level"]
+    assert fmt_metric("runway_months", result["base"]["metrics"]["runway_months"]) == "超過 24 個月"
+    assert "payroll_service" in result["products"]
+    assert "short_term_working_capital" not in result["products"]
+    assert result["products"] == ["payroll_service", "advisor_booking"]
 
 
 def test_main_persona_story():

@@ -307,6 +307,8 @@ def premises_advice(result: Dict[str, Any], extra: Dict[str, Any], prem: Dict[st
     if residual is None:
         kw["salvage"] = None
     d = acquisition_decision(**kw)
+    d.update(price=kw["price"], loan_amount=min(kw["loan_amount"], kw["price"]), loan_rate=kw["loan_rate"],
+             loan_years=kw["loan_years"], inputs=kw)
     d["conditional"] = residual is None or not _num(prem.get("maintenance_annual"))
     d["assumed"] = [x for x in built["assumed"] if "殘值" not in x] + (["期末價值未提供：土地以取得價計、建物依 40 年遞減（不假設增值）"] if residual is None else []) \
         + (["修繕維護費未提供，以建物價格 1%／年估計"] if not _num(prem.get("maintenance_annual")) else [])

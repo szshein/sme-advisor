@@ -315,7 +315,37 @@ def test_services_amounts_equal_recommended_plan():
 def test_services_neutral_when_no_finance_needed():
     assert services.match_financing(None, "none")["cards"] == []
     d = studio(monthly_revenue=2_000)
-    assert services.match_acquisition(d)["stance"] == "defer" and services.match_acquisition(d)["cards"] == []
+    matched = services.match_acquisition(d)
+    assert matched["stance"] == "defer" and matched["cards"] == []
+    assert matched["plans"][0]["key"] == "defer" and not matched["plans"][0]["can_book"]
+
+
+def test_acquisition_services_return_recommendation_and_second_feasible_option():
+    d = studio()
+    matched = services.match_acquisition(d)
+    recommended, alternative = matched["plans"]
+    feasible = sorted((o for o in d["options"] if o["key"] != "defer" and o.get("complete")
+                       and not o["below_safety"] and o["project_npv"] > 0), key=lambda o: o["pv_cost"])
+    expected_alternative = next(o for o in feasible if o["key"] != d["recommend"])
+
+    assert recommended["key"] == d["recommend"] and recommended["is_system_recommendation"]
+    assert alternative["key"] == expected_alternative["key"] and not alternative["is_system_recommendation"]
+    for plan in (recommended, alternative):
+        source = opt(d, plan["key"])
+        assert plan["upfront"] == source["upfront"]
+        assert plan["monthly_payment"] == source["monthly_payment"]
+        assert plan["pv_cost"] == source["pv_cost"]
+        assert plan["min_cash"] == source["min_cash"]
+
+
+def test_acquisition_services_do_not_invent_an_unavailable_alternative():
+    d = studio(start_cash=380_000)  # 只有租賃不會低於安全水位
+    matched = services.match_acquisition(d)
+    recommended, alternative = matched["plans"]
+    assert recommended["key"] == "lease"
+    assert alternative["key"] == "no_alternative" and not alternative["available"]
+    assert all(alternative[k] is None for k in ("upfront", "monthly_payment", "pv_cost", "min_cash"))
+    assert not alternative["can_book"] and "安全水位" in alternative["summary_reason"]
 
 
 def test_leasing_card_has_no_quote():

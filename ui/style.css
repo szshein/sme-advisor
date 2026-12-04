@@ -376,6 +376,40 @@ div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position
 .hn-plan-trial tr.cur td { color: var(--primary); font-weight: 600; }
 .hn-plan-trial .fine { font-size: 12px; color: var(--text-muted); margin-top: 8px; line-height: 1.6; }
 
+/* 華南金融服務：兩張摘要卡＋一張完整方案。只用 st-key 與穩定 data-testid selector。 */
+.st-key-p3_svc_summaries [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: 0; }
+[class*="st-key-p3_svc_summary_"] { background: var(--surface) !important; border: 1px solid var(--border) !important;
+  border-radius: var(--radius-lg); box-shadow: none; height: 100%; transition: border-color .15s, box-shadow .15s; overflow: hidden; }
+[class*="st-key-p3_svc_summary_unselected_"]:hover { border-color: var(--primary-line) !important; box-shadow: var(--shadow-card); }
+[class*="st-key-p3_svc_summary_selected_"] { border: 2px solid var(--primary) !important; box-shadow: var(--focus-ring); }
+.p3-svc-summary-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; }
+.p3-svc-summary-head h3 { display: block; margin: 8px 0 12px; padding: 0; font-size: 20px; color: var(--text-strong); }
+.p3-svc-badge, .p3-svc-current { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-pill);
+  padding: 4px 10px; font-size: 12px; font-weight: 700; line-height: 1.2; }
+.p3-svc-badge.recommended { background: var(--primary-soft); color: var(--primary); }
+.p3-svc-badge.alternative { background: var(--surface-muted); color: var(--text-secondary); border: 1px solid var(--border); }
+.p3-svc-current { background: var(--surface); color: var(--primary); border: 1px solid var(--primary); }
+.p3-svc-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.p3-svc-metric { background: var(--surface-muted); border-radius: var(--radius-sm); padding: 9px 10px; min-width: 0; }
+.p3-svc-metric span { display: block; color: var(--text-secondary); font-size: 12px; }
+.p3-svc-metric b { display: block; color: var(--text-strong); font-size: 15px; font-variant-numeric: tabular-nums;
+  white-space: normal; overflow-wrap: anywhere; }
+.p3-svc-cash { display: inline-flex; align-items: center; margin-top: 10px; border-radius: var(--radius-pill); padding: 3px 9px;
+  font-size: 12px; font-weight: 700; }
+.p3-svc-cash.success { color: var(--success); background: var(--success-bg); }
+.p3-svc-cash.warning { color: var(--warning); background: var(--warning-bg); }
+.p3-svc-cash.danger { color: var(--danger); background: var(--danger-bg); }
+.p3-svc-cash.neutral { color: var(--text-secondary); background: var(--surface-muted); border: 1px solid var(--border); }
+.p3-svc-reason { color: var(--text-secondary); font-size: 14px; line-height: 1.65; margin: 9px 0 4px; }
+[class*="st-key-p3_svc_select_"] button { background: var(--primary-soft); border: 1px solid var(--primary); color: var(--primary); box-shadow: none; }
+[class*="st-key-p3_svc_select_"] button:hover { background: var(--surface); border-color: var(--primary-hover); color: var(--primary-hover); }
+[class*="st-key-p3_svc_detail_"] { background: var(--surface) !important; border-color: var(--border) !important;
+  box-shadow: var(--shadow-card); margin-top: var(--space-4); overflow: hidden; }
+.p3-svc-detail-label { color: var(--primary); font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.p3-svc-service-name { color: var(--text-secondary); font-size: 14px; margin: 2px 0 8px 60px; overflow-wrap: anywhere; }
+.p3-svc-trial { margin-top: var(--space-4); max-width: 100%; overflow-x: auto; }
+.p3-svc-trial table { min-width: 0; }
+
 /* ================================================================ 理專後台 */
 .lead { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-6);
   margin-bottom: var(--space-4); box-shadow: var(--shadow-card); }
@@ -420,6 +454,12 @@ div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position
   .metric { min-height: 0; } .metric .value { font-size: 28px; }
   .hn-foot { grid-template-columns: 1fr; }
   .hn-plan-grid { grid-template-columns: 1fr; }
+  .st-key-p3_svc_summaries [data-testid="stHorizontalBlock"] { flex-direction: column !important; gap: var(--space-3) !important; }
+  .st-key-p3_svc_summaries [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    width: 100% !important; flex: 1 1 100% !important; min-width: 0 !important; }
+  .p3-svc-metrics { grid-template-columns: 1fr; }
+  .p3-svc-service-name { margin-left: 0; }
+  [class*="st-key-p3_svc_summary_"], [class*="st-key-p3_svc_detail_"] { max-width: 100%; }
   .st-key-hn_fab { right: 10px; bottom: 12px; width: 64px !important; }
   .st-key-hn_fab button { width: 64px; min-height: 58px; font-size: 11px !important; padding: 6px 2px !important; }
   .st-key-hn_fab [data-testid="stIconMaterial"] { font-size: 22px !important; }
@@ -503,9 +543,23 @@ div[role="dialog"]:has(.hn-assist), div[role="dialog"]:has(.hn-human) { position
 .p3-ai-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
 .p3-ai-h b { color: var(--text-strong); font-size: 16px; }
 .p3-ai-h .hn-icon { color: var(--ai-accent); vertical-align: -2px; }
+.p3-chat-title { color: var(--text-strong); font-size: 16px; font-weight: 700; margin: var(--space-5) 0 var(--space-2); }
+[class*="st-key-p3_report_chat_"] { background: var(--surface) !important; border-color: var(--border) !important;
+  border-radius: var(--radius-lg); margin-top: var(--space-2); overflow: hidden; }
+.p3-chat-intro { color: var(--text-secondary); font-size: 14px; line-height: 1.65; }
+.p3-chat-privacy { display: flex; align-items: flex-start; gap: 6px; color: var(--warning); background: var(--warning-bg);
+  border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0 10px; font-size: 13px; line-height: 1.55; }
+.p3-chat-privacy .hn-icon { flex: 0 0 15px; margin-top: 2px; }
+[class*="st-key-p3_chat_messages_box_"] { background: var(--surface-muted) !important; border-color: var(--border) !important; }
+[class*="st-key-p3_chat_messages_box_"] [data-testid="stChatMessage"] { background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 9px 12px; margin-bottom: 8px; }
+[class*="st-key-p3_report_chat_"] [data-testid="stTextInput"] { min-width: 0; }
+[class*="st-key-p3_report_chat_"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width: 0; }
 
 @media (max-width: 640px) {
   .p3-done-grid { grid-template-columns: 1fr; }
+  [class*="st-key-p3_report_chat_"], [class*="st-key-p3_chat_messages_box_"] { max-width: 100%; }
+  [class*="st-key-p3_report_chat_"] button, .p3-chat-intro, .p3-chat-privacy { overflow-wrap: anywhere; }
   .st-key-report_tabs [data-baseweb="tab"] { padding: 0 12px; }
   .st-key-report_tabs [data-baseweb="tab"] p { font-size: 15px; }
 }
