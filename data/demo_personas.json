@@ -169,7 +169,7 @@
         "loan_principal": 0,
         "loan_rate": 0.03,
         "loan_monthly_payment": 0,
-        "cash": 409750
+        "cash": 560000
       },
       "answers": {
         "capex": 900000,
@@ -232,7 +232,7 @@
         "loan_principal": 0,
         "loan_rate": 0.03,
         "loan_monthly_payment": 0,
-        "cash": 400000
+        "cash": 550000
       },
       "answers": {
         "capex": 900000,
