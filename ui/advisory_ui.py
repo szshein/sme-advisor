@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 import plotly.graph_objects as go
 import streamlit as st
 
-from content import advisory, advisory_explain
+from content import advisory, advisory_chat, advisory_explain
 from content import field_spec as spec
 from content.formatting import fmt_money, fmt_pct, fmt_ratio
 from engine import benchmark, services
@@ -59,6 +59,63 @@ def _chips(items: List[str], kind: str) -> str:
                    for i in items) or "<span class='muted'>—</span>"
 
 
+def _render_report_chat(kind: str, payload: Dict[str, Any], literacy: str, fp: str) -> None:
+    """目前報告專用對話；以 fingerprint 隔離狀態，不加入報告匯出。"""
+    ss = st.session_state
+    messages_key = f"p3_chat_messages_{fp}"
+    open_key = f"p3_chat_open_{fp}"
+    welcome = {"role": "assistant", "content": advisory_chat.WELCOME, "source": "welcome"}
+    messages = ss.setdefault(messages_key, [welcome])
+    is_open = bool(ss.get(open_key, False))
+
+    st.markdown("<div class='p3-chat-title'>針對這份建議繼續提問</div>", unsafe_allow_html=True)
+    if not is_open:
+        if st.button("繼續詢問這份建議", key=f"p3_chat_expand_{fp}", type="secondary"):
+            ss[open_key] = True
+            st.rerun()
+        return
+
+    with st.container(border=True, key=f"p3_report_chat_{kind}_{fp}"):
+        top, close_col = st.columns([5, 1], vertical_alignment="center")
+        top.markdown("<div class='p3-chat-intro'>可以詢問推薦理由、方案差異、主要風險與下一步；"
+                     "若要改變條件，請使用互動試算重新分析。</div>", unsafe_allow_html=True)
+        if close_col.button("收合", key=f"p3_chat_collapse_{fp}", use_container_width=True):
+            ss[open_key] = False
+            st.rerun()
+        st.markdown(f"<div class='p3-chat-privacy'>{ui.icons.svg('info', 15)}"
+                    f"{ui.esc(advisory_chat.PRIVACY_NOTICE)}</div>", unsafe_allow_html=True)
+
+        with st.container(height=360, border=True, key=f"p3_chat_messages_box_{fp}"):
+            for message in messages:
+                with st.chat_message(message["role"]):
+                    st.markdown(message["content"])
+                    source = message.get("source")
+                    if message["role"] == "assistant" and source and source.startswith("rule_"):
+                        st.caption("目前使用規則式回答，內容仍以本次財務引擎結果為準。")
+
+        with st.form(f"p3_chat_form_{fp}", clear_on_submit=True, border=False):
+            input_col, send_col = st.columns([5, 1.2], vertical_alignment="bottom")
+            typed = input_col.text_input(
+                "輸入針對這份報告的問題", placeholder="例如：為什麼這個方案比較適合？",
+                max_chars=advisory_chat.MAX_QUESTION_CHARS, key=f"p3_chat_input_{fp}")
+            sent = send_col.form_submit_button("送出", type="primary", use_container_width=True)
+
+        question = (typed or "").strip() if sent else ""
+        if question:
+            # 問題事件只在按鈕／表單送出的該次 rerun 成立；回答完成後立即 rerun，避免重複呼叫。
+            history = list(messages[-advisory_chat.MAX_HISTORY_MESSAGES:])
+            messages.append({"role": "user", "content": question})
+            with st.spinner("正在整理回答……"):
+                answer, source = advisory_chat.answer(kind, payload, literacy, history, question)
+            messages.append({"role": "assistant", "content": answer, "source": source})
+            ss[messages_key] = messages
+            st.rerun()
+
+        if st.button("清除對話", key=f"p3_chat_clear_{fp}", type="secondary"):
+            ss[messages_key] = [welcome]
+            st.rerun()
+
+
 def render_personalized_explanation(kind: str, data: Dict[str, Any], literacy: str) -> List[Dict[str, Any]]:
     """按鈕觸發的 C4 白話解釋；未按不呼叫，失敗或數字未通過驗證就顯示規則式文字。"""
     payload = (advisory_explain.financing_payload(data) if kind == "financing"
@@ -85,6 +142,7 @@ def render_personalized_explanation(kind: str, data: Dict[str, Any], literacy: s
             reason = {"rule_no_key": "未設定 AI", "rule_unverified": "AI 文字的數字未通過核對"}.get(
                 saved["source"], "AI 暫時無法使用")
             st.caption(f"目前顯示規則式說明（{reason}），財務結論與數字不受影響。")
+        _render_report_chat(kind, payload, literacy, fp)
     return [{"title": "AI 個人化解釋", "lines": [saved["text"],
              "AI 只負責白話解釋；所有數字由財務引擎計算並驗證。"]}]
 
@@ -631,12 +689,129 @@ def render_benchmark(trend_card: Dict[str, Any], on_save: Callable[[Dict[str, An
 # ===========================================================================
 # 華南金融服務（Level 3）
 # ===========================================================================
-def render_services(match: Dict[str, Any], on_book: Callable[[str], None]) -> List[Dict[str, Any]]:
-    ui.heading_center("華南金融服務匹配")
-    light = {"finance": "green", "cash": "green", "lease": "green", "defer": "yellow", "no_new_finance": "red"}[match["stance"]]
-    _decision(match["headline"], "依上方確定性計算的結果挑選；不會為了推薦商品而建議借款。", light, match.get("advice"))
+def service_export_lines(match: Dict[str, Any]) -> List[str]:
+    """產生不受畫面目前查看方案影響的匯出內容。"""
     lines = [match["headline"]] + match.get("advice", [])
-    for i, c in enumerate(match["cards"]):
+    if match.get("plans"):
+        for plan in match["plans"]:
+            role = "系統建議方案" if plan["is_system_recommendation"] else "替代方案"
+            if not plan["available"] and plan["key"] == "no_alternative":
+                lines.append(f"{role}：目前沒有其他可行方案。{plan['summary_reason']}")
+                continue
+            service_name = f"；對應服務：{plan['service_name']}（{plan['provider']}）" if plan.get("service_name") else ""
+            lines.append(
+                f"{role}：{plan['label']}{service_name}。初期資金支出 {_money(plan.get('upfront'))}、"
+                f"每月現金支出 {_money(plan.get('monthly_payment'))}、折現總成本 {_money(plan.get('pv_cost'))}、"
+                f"最低現金水位 {_money(plan.get('min_cash'))}（{plan['cash_status']['text']}）。{plan['summary_reason']}")
+            if plan.get("official_url"):
+                lines.append(f"{role}官方來源：{plan['official_url']}（{plan['source_verified_date']} 查證）")
+    else:
+        for card in match["cards"]:
+            lines.append(f"{card['display_name']}（{card['provider']}）：{card['why']} 示意金額 {_money(card.get('amount'))}、"
+                         f"示意利率 {_pct(card.get('rate'), 2) if card.get('rate') is not None else '—'}、"
+                         f"期間 {card.get('term') or '—'}；官方頁面 {card['official_url']}"
+                         f"（{card['source_verified_date']} 查證）")
+    lines.append(services.ILLUSTRATIVE)
+    return lines
+
+
+def _render_service_summary(plan: Dict[str, Any], selected: bool, state_key: str) -> None:
+    state = "selected" if selected else "unselected"
+    with st.container(border=True, key=f"p3_svc_summary_{state}_{plan['key']}"):
+        role = (f"<span class='p3-svc-badge recommended'>{ui.icons.svg('check', 13)}系統建議</span>"
+                if plan["is_system_recommendation"] else "<span class='p3-svc-badge alternative'>替代方案</span>")
+        current = "<span class='p3-svc-current'>目前查看</span>" if selected else ""
+        status = plan["cash_status"]
+        metrics = [
+            ("初期資金支出", _money(plan.get("upfront"))),
+            ("每月現金支出", _money(plan.get("monthly_payment"))),
+            ("折現總成本", _money(plan.get("pv_cost"))),
+            ("最低現金水位", _money(plan.get("min_cash"))),
+        ]
+        metric_html = "".join(f"<div class='p3-svc-metric'><span>{ui.esc(k)}</span><b>{ui.esc(v)}</b></div>" for k, v in metrics)
+        st.markdown(
+            f"<div class='p3-svc-summary-head'><div>{role}{current}</div><h3>{ui.esc(plan['label'])}</h3></div>"
+            f"<div class='p3-svc-metrics'>{metric_html}</div>"
+            f"<div class='p3-svc-cash {ui.esc(status['level'])}'>{ui.esc(status['text'])}</div>"
+            f"<p class='p3-svc-reason'>{ui.esc(plan['summary_reason'])}</p>", unsafe_allow_html=True)
+        if selected:
+            st.caption(f"目前查看：{plan['label']}")
+        elif plan["available"]:
+            if st.button(f"查看這個方案：{plan['label']}", key=f"p3_svc_select_{plan['key']}",
+                         type="secondary", use_container_width=True):
+                st.session_state[state_key] = plan["key"]
+                st.rerun()
+        else:
+            st.caption("此摘要沒有可切換的完整方案，也不提供預約按鈕。")
+
+
+def _render_service_detail(plan: Dict[str, Any], on_book: Callable[[str], None]) -> None:
+    with st.container(border=True, key=f"p3_svc_detail_{plan['key']}"):
+        service_name = plan.get("service_name") or plan["label"]
+        provider = plan.get("provider") or "—"
+        why_label = "為什麼適合" if plan["is_system_recommendation"] else "為什麼本次未優先建議"
+        st.markdown(
+            f"<div class='p3-svc-detail-label'>目前查看的完整方案</div>"
+            f"<div class='hn-plan-head'><span class='ic'>{ui.icons.svg('bank', 26)}</span>"
+            f"<span class='nm'>{ui.esc(plan['label'])}</span>"
+            f"<span class='hn-badge registry'>{ui.esc(provider)}</span></div>"
+            f"<div class='p3-svc-service-name'>{ui.esc(service_name)}</div>"
+            f"<div class='hn-plan-why'><b>{why_label}：</b>{ui.term(plan['why'])}</div>"
+            f"<div class='small' style='margin-top:6px'><b>對應資金用途：</b>{ui.esc(plan.get('use') or '—')}</div>"
+            + (f"<div class='small' style='margin-top:6px'><a href='{ui.esc(plan['official_url'])}' target='_blank' rel='noopener'>"
+               f"官方頁面 {ui.icons.svg('external', 13)}</a></div>" if plan.get("official_url") else ""),
+            unsafe_allow_html=True)
+
+        info = "".join(f"<li>{ui.esc(x)}</li>" for x in plan.get("official_information", []))
+        if info or plan.get("confirm") or plan.get("eligibility_notes"):
+            source_title = (f"官網資訊與申請前需確認（{plan['source_verified_date']} 查證）"
+                            if plan.get("source_verified_date") else "方案資訊與執行前確認")
+            with st.expander(source_title, icon=":material/fact_check:"):
+                confirm = "、".join(plan.get("confirm", [])) or "—"
+                st.markdown((f"<ul class='small p3-list'>{info}</ul>" if info else "")
+                            + f"<div class='small'><b>執行前需確認：</b>{ui.esc(confirm)}；"
+                              f"{ui.esc(plan.get('eligibility_notes') or '')}</div>", unsafe_allow_html=True)
+
+        rows = [("依本次分析的資金需求", _money(plan.get("need"))),
+                ("初期資金支出", _money(plan.get("upfront"))),
+                ("示意融資金額", _money(plan.get("amount"))),
+                ("示意利率", _pct(plan.get("rate"), 2) if plan.get("rate") is not None else "—"),
+                ("示意期間", plan.get("term") or "—"),
+                ("每月現金支出", _money(plan.get("monthly_payment"))),
+                ("折現總成本", _money(plan.get("pv_cost"))),
+                ("最低現金水位", _money(plan.get("min_cash"))),
+                ("現金狀態", plan["cash_status"]["text"]),
+                ("對現金流的影響", plan.get("cashflow") or "—")]
+        st.markdown("<div class='hn-plan-trial p3-svc-trial'><div class='h'>依本次分析的完整示意試算</div><table>"
+                    + "".join(f"<tr><td>{ui.esc(k)}</td><td>{ui.esc(v)}</td></tr>" for k, v in rows)
+                    + f"</table><div class='fine'>{ui.esc(plan['illustrative_note'])}</div></div>", unsafe_allow_html=True)
+        if plan.get("can_book"):
+            if st.button("帶著目前查看的方案預約顧問", key=f"p3_book_{plan['product_id']}", type="primary",
+                         use_container_width=True):
+                on_book(f"方案：{plan['label']}／{service_name}")
+        else:
+            st.caption("此方案不是可申請的金融服務，因此不提供方案預約按鈕。")
+
+
+def _render_acquisition_service_comparison(match: Dict[str, Any], on_book: Callable[[str], None]) -> None:
+    state_key = f"p3_svc_selected_{_ver()}"
+    selectable = {p["key"] for p in match["plans"] if p["available"]}
+    default = match["recommended_key"]
+    selected = st.session_state.get(state_key)
+    if selected not in selectable | {default}:
+        selected = default
+        st.session_state[state_key] = selected
+    with st.container(key="p3_svc_summaries"):
+        columns = st.columns(2, gap="medium")
+        for column, plan in zip(columns, match["plans"]):
+            with column:
+                _render_service_summary(plan, plan["key"] == selected, state_key)
+    current = next(p for p in match["plans"] if p["key"] == selected)
+    _render_service_detail(current, on_book)
+
+
+def _render_legacy_service_cards(match: Dict[str, Any], on_book: Callable[[str], None]) -> None:
+    for c in match["cards"]:
         with st.container(border=True, key=f"p3_svc_{c['product_id']}"):
             left, right = st.columns([3, 2], gap="large")
             info = "".join(f"<li>{ui.esc(x)}</li>" for x in c["official_information"])
@@ -653,7 +828,8 @@ def render_services(match: Dict[str, Any], on_book: Callable[[str], None]) -> Li
                             f"<div class='small'><b>需進一步向銀行確認：</b>{ui.esc('、'.join(c['confirm']))}；"
                             f"{ui.esc(c['eligibility_notes'])}</div>", unsafe_allow_html=True)
             rows = [("依本次分析的資金需求", _money(c.get("need"))), ("建議自備款", _money(c.get("own_suggest"))),
-                    ("示意融資金額", _money(c.get("amount"))), ("示意利率", _pct(c.get("rate"), 2) if c.get("rate") else "—"),
+                    ("示意融資金額", _money(c.get("amount"))),
+                    ("示意利率", _pct(c.get("rate"), 2) if c.get("rate") is not None else "—"),
                     ("示意期間", c.get("term") or "—"), ("試算每月還款", _money(c.get("monthly_payment"))),
                     ("對現金流的影響", c.get("cashflow") or "—")]
             right.markdown("<div class='hn-plan-trial'><div class='h'>依本次分析的示意試算</div><table>"
@@ -661,14 +837,20 @@ def render_services(match: Dict[str, Any], on_book: Callable[[str], None]) -> Li
                            + f"</table><div class='fine'>{ui.esc(c['illustrative_note'])}</div></div>", unsafe_allow_html=True)
             if right.button("帶著這個方案預約顧問", key=f"p3_book_{c['product_id']}", use_container_width=True):
                 on_book(f"方案：{c['display_name']}")
-        lines.append(f"{c['display_name']}（{c['provider']}）：{c['why']} 示意金額 {_money(c.get('amount'))}、"
-                     f"示意利率 {_pct(c.get('rate'), 2) if c.get('rate') else '—'}、期間 {c.get('term') or '—'}；"
-                     f"官方頁面 {c['official_url']}（{c['source_verified_date']} 查證）")
     if not match["cards"]:
         if st.button("仍想和顧問討論（自主選擇）", key="p3_book_free"):
             on_book("自主諮詢華南金融服務")
-    lines.append(services.ILLUSTRATIVE)
-    return [{"title": "華南金融服務匹配", "lines": lines, "replaces_products": True}]
+
+
+def render_services(match: Dict[str, Any], on_book: Callable[[str], None]) -> List[Dict[str, Any]]:
+    ui.heading_center("華南金融服務匹配")
+    light = {"finance": "green", "cash": "green", "lease": "green", "defer": "yellow", "no_new_finance": "red"}[match["stance"]]
+    _decision(match["headline"], "依本次財務引擎的計算結果挑選；切換查看不會改變系統原始建議。", light, match.get("advice"))
+    if match.get("plans"):
+        _render_acquisition_service_comparison(match, on_book)
+    else:
+        _render_legacy_service_cards(match, on_book)
+    return [{"title": "華南金融服務匹配", "lines": service_export_lines(match), "replaces_products": True}]
 
 
 # ===========================================================================

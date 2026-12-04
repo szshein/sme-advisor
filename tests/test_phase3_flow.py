@@ -10,9 +10,11 @@ sys.path.insert(0, str(ROOT))
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
 from content import advisory  # noqa: E402
-from content import advisory_explain  # noqa: E402
+from content import advisory_chat, advisory_explain  # noqa: E402
 from content.formatting import fmt_money  # noqa: E402
 from content.report_export import to_markdown  # noqa: E402
+from engine import services as hn_services  # noqa: E402
+from ui import advisory_ui  # noqa: E402
 
 APP = str(ROOT / "app.py")
 MFG = {"name": "", "industry": "金屬製品／機械零件製造", "company_type": "製造工廠", "employees": 15,
@@ -158,6 +160,71 @@ def test_one_person_defer_when_unprofitable_and_no_loan_card():
     assert not any(b.key and b.key.startswith("p3_book_hn_") for b in at.button)
 
 
+def test_service_comparison_defaults_to_the_system_recommendation():
+    at = report("購買設備", SOLO, EQUIP_ANS, EQUIP_EXTRA)
+    d = advisory.acquisition_advice(at.session_state.result, at.session_state.extra)
+    matched = hn_services.match_acquisition(d)
+    recommended, alternative = matched["plans"]
+    rendered = text(at) + " " + captions(at)
+
+    assert alternative["available"]
+    assert "系統建議" in rendered and "替代方案" in rendered
+    assert f"目前查看：{recommended['label']}" in rendered
+    assert recommended["service_name"] in rendered
+    assert any(b.key == f"p3_svc_select_{alternative['key']}" for b in at.button)
+
+
+def test_selecting_alternative_switches_detail_and_booking_not_recommendation():
+    at = report("購買設備", SOLO, EQUIP_ANS, EQUIP_EXTRA)
+    d = advisory.acquisition_advice(at.session_state.result, at.session_state.extra)
+    matched = hn_services.match_acquisition(d)
+    recommended, alternative = matched["plans"]
+
+    at.button(key=f"p3_svc_select_{alternative['key']}").click().run()
+    rendered = text(at) + " " + captions(at)
+    assert not at.exception
+    assert f"目前查看：{alternative['label']}" in rendered and alternative["service_name"] in rendered
+    assert "系統建議" in rendered and recommended["is_system_recommendation"]
+    assert not alternative["is_system_recommendation"]
+
+    at.button(key=f"p3_book_{alternative['product_id']}").click().run()
+    assert alternative["label"] in at.session_state.booking_request["context"]
+    assert alternative["service_name"] in at.session_state.booking_request["context"]
+
+
+def test_no_second_feasible_service_has_no_fake_values_or_action():
+    at = report("購買設備", {**SOLO, "cash": 380_000}, EQUIP_ANS, EQUIP_EXTRA)
+    rendered = text(at) + " " + captions(at)
+    assert "目前沒有其他可行方案" in rendered and "會讓現金低於安全水位" in rendered
+    assert not any(b.key == "p3_svc_select_no_alternative" for b in at.button)
+    assert not any(b.key == "p3_book_None" for b in at.button)
+
+
+def test_service_export_keeps_original_recommendation_and_alternative_labels():
+    at = report("購買設備", SOLO, EQUIP_ANS, EQUIP_EXTRA)
+    d = advisory.acquisition_advice(at.session_state.result, at.session_state.extra)
+    matched = hn_services.match_acquisition(d)
+    recommended, alternative = matched["plans"]
+    lines = advisory_ui.service_export_lines(matched)
+    at.button(key=f"p3_svc_select_{alternative['key']}").click().run()
+    d_after = advisory.acquisition_advice(at.session_state.result, at.session_state.extra)
+    lines_after_switch = advisory_ui.service_export_lines(hn_services.match_acquisition(d_after))
+    assert lines_after_switch == lines
+    import json
+    products = {p["id"]: p for p in json.loads((ROOT / "data" / "hnb_products.json").read_text(encoding="utf-8"))}
+    md = to_markdown(at.session_state.result, at.session_state.report, products,
+                     [{"title": "華南金融服務匹配", "lines": lines, "replaces_products": True}])
+    assert f"系統建議方案：{recommended['label']}" in md
+    assert f"替代方案：{alternative['label']}" in md
+
+
+def test_service_summary_layout_is_two_columns_and_stacks_on_mobile():
+    css = (ROOT / "ui" / "style.css").read_text(encoding="utf-8")
+    assert 'st-key-p3_svc_summaries' in css and 'stHorizontalBlock' in css
+    mobile = css[css.index("@media (max-width: 640px)"):]
+    assert "flex-direction: column" in mobile and "width: 100%" in mobile
+
+
 @pytest.mark.parametrize("category,profile,answers,extra,kind", [
     ("長短期融資", MFG, FIN_ANS, FIN_EXTRA, "financing"),
     ("購買設備", SOLO, EQUIP_ANS, EQUIP_EXTRA, "acquisition"),
@@ -166,10 +233,39 @@ def test_ai_explanation_is_user_triggered_with_rule_fallback(monkeypatch, catego
     monkeypatch.setattr(advisory_explain.llm_client, "is_configured", lambda: False)
     at = report(category, profile, answers, extra)
     assert "只有按下按鈕時才會呼叫 AI" in captions(at)
+    assert not any(b.key and b.key.startswith("p3_chat_expand_") for b in at.button)
     button = next(b for b in at.button if b.key and b.key.startswith(f"p3_ai_run_{kind}_"))
     button.click().run()
     assert not at.exception and "目前顯示規則式說明（未設定 AI）" in captions(at)
     assert "AI 個人化解釋" in text(at)
+    assert any(b.key and b.key.startswith("p3_chat_expand_") for b in at.button)
+
+
+def test_report_chat_opens_answers_and_clears_without_using_global_assistant(monkeypatch):
+    monkeypatch.setattr(advisory_explain.llm_client, "is_configured", lambda: False)
+    monkeypatch.setattr(advisory_chat.llm_client, "is_configured", lambda: False)
+    at = report("購買設備", SOLO, EQUIP_ANS, EQUIP_EXTRA)
+    next(b for b in at.button if b.key and b.key.startswith("p3_ai_run_acquisition_")).click().run()
+    next(b for b in at.button if b.key and b.key.startswith("p3_chat_expand_")).click().run()
+
+    rendered = text(at) + " " + captions(at)
+    assert advisory_chat.WELCOME in rendered and advisory_chat.PRIVACY_NOTICE in rendered
+    assert not any(b.key and b.key.startswith("p3_chat_quick_") for b in at.button)
+    box = next(t for t in at.text_input if t.label == "輸入針對這份報告的問題")
+    assert box.max_chars == 300
+
+    box.set_value("最大的風險是什麼？")
+    next(b for b in at.button if b.label == "送出").click().run()
+    clear_button = next(b for b in at.button if b.key and b.key.startswith("p3_chat_clear_"))
+    fp = clear_button.key.removeprefix("p3_chat_clear_")
+    messages_key = f"p3_chat_messages_{fp}"
+    messages = at.session_state[messages_key]
+    assert [m["role"] for m in messages] == ["assistant", "user", "assistant"]
+    assert messages[-1]["source"] == "rule_no_key"
+    assert "assist_msgs" not in at.session_state._state.filtered_state
+
+    clear_button.click().run()
+    assert at.session_state[messages_key] == [{"role": "assistant", "content": advisory_chat.WELCOME, "source": "welcome"}]
 
 
 def test_whatif_slider_recalculates_acquisition():
