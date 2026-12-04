@@ -1314,7 +1314,7 @@ def targets_panel(result: Dict[str, Any]) -> None:
         return
     lb = t["labels"]
     per = "每日" if lb["period"] == "day" else "每月"
-    ui.section("市場進入決策", "推動這項決策後，需要達成哪些具體目標？")
+    ui.section("市場進入決策", "決策落實的目標門檻")
     if t["status"] != "ok":
         st.info(t["note"] + "（可回到「財務數據」頁的「營運指標」補充。）")
         return
